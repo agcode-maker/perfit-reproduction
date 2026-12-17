@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+third_party/
+*.pt
+*.pth
+*.safetensors
+*.bin
+checkpoints/
+wandb/
+.env
+*token*
+hf_token*
+# keep result JSONs (small), ignore anything big
+results/**/*.ckpt

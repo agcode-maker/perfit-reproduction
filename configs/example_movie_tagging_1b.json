@@ -1,0 +1,14 @@
+{
+  "task": "movie_tagging",
+  "model": "meta-llama/Llama-3.2-1B",
+  "seed": 42,
+  "intervene_layer": "7;9;11",
+  "positions": "f7+l7",
+  "low_rank_dimension": 32,
+  "user_low_rank_dimension": 32,
+  "stage1_epochs": 3,
+  "stage2_epochs": 4,
+  "learning_rate": 1e-4,
+  "batch_size": 8,
+  "note": "Placeholder from the paper's Appendix E.4 settings. Verify against the PDF before using."
+}
