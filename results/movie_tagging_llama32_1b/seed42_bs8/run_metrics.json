@@ -1,0 +1,20 @@
+{
+  "model": "meta-llama/Llama-3.2-1B",
+  "task": "movie_tagging",
+  "layers": "7;9;11",
+  "collective_rank": 32,
+  "personal_rank": 32,
+  "positions": "f7+l7",
+  "stage1_epochs": 3,
+  "stage2_epochs": 2,
+  "batch_size": 8,
+  "stage1_seconds": 1025.62,
+  "stage2_seconds": 2070.7,
+  "stage1_peak_vram_mib": 8709,
+  "stage2_peak_vram_mib": 7983,
+  "n_predictions": 3302,
+  "n_gold": 3302,
+  "majority_label": "based on a book",
+  "full_test_majority_accuracy": 0.24560872198667474,
+  "invalid_output_rate": 0.0027256208358570565
+}
