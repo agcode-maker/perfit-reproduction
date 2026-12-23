@@ -39,3 +39,14 @@
   - The runtime trainable-parameter counter reports `786,630`, six more than the simple six-intervention formula (`786,624`); investigate during the code walkthrough.
 - Next:
   - Step 2: Read upstream `train/stage1_train.py`, `train/stage2_train.py`, and `lib/reft_module.py`; write `docs/code_walkthrough.md`; patch Stage 2 with per-user incremental checkpointing; inspect whether `gradient_accumulation_steps=2` can be added without changing the intended effective batch size.
+
+
+---
+
+## Step 2 (Patch & T4 Dry-Run) — 23 Dec
+- Did:
+  - Purged both PDFs from Git history, committed `seed42_bs8` results, cleaned the Llama notebook, updated `README.md`, and completed `docs/teachback/week1.md` and `docs/code_walkthrough.md`.
+  - Installed v2 `scripts/apply_patch.py` (`PERFIT_GRAD_ACCUM` + resumable Stage-2 JSONL) and passed `tests/test_patch_resume.py`.
+  - Ran 3-user Colab T4 dry-run (`PERFIT_GRAD_ACCUM=2`, `PERFIT_MAX_USERS=3`) with a manual interrupt after user 0; restart printed `RESUME: 1 users already done` and finished with `124/124` unique predictions (`[0, 1, 2]`).
+- Next:
+  - Launch 3 headline seeds (`42, 43, 44`) on `Llama-3.2-1B` LaMP-2M with `BS=8 x PERFIT_GRAD_ACCUM=2` (effective batch 16).
