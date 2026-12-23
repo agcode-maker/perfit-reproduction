@@ -1,4 +1,5 @@
-"""Idempotent patcher: makes PerFit runnable on T4/P100-class GPUs and adds pilot knobs.
+"""Idempotent patcher (v2): makes PerFit runnable on T4/P100-class GPUs, adds pilot knobs,
+gradient accumulation, and a resumable stage 2.
 
 Env vars (all optional):
   PERFIT_DTYPE        base-model dtype: bfloat16 | float16 | float32   (default bfloat16 = repo default)
@@ -6,6 +7,12 @@ Env vars (all optional):
   PERFIT_FP16         "1" -> HF Trainer uses fp16 AMP instead of bf16  (for T4)
   PERFIT_MAX_S1       cap on stage-1 training samples                  (default: all)
   PERFIT_MAX_USERS    cap on stage-2 users                             (default: all)
+  PERFIT_GRAD_ACCUM   gradient accumulation steps, both stages         (default: 1)
+                      effective batch = --batch_size x PERFIT_GRAD_ACCUM
+
+Stage 2 appends each finished user to <run_dir>/predictions.partial.jsonl and skips users already
+in that file on restart. Keep run_dir on Google Drive or the file dies with the Colab runtime.
+A resumed run is statistically equivalent to, but not bit-identical with, an uninterrupted one.
 """
 import re, sys, pathlib
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
@@ -52,3 +59,61 @@ def reft(s):
 patch("train/stage1_train.py", stage1)
 patch("train/stage2_train.py", stage2)
 patch("lib/reft_module.py", reft)
+
+# ---- v2 additions (separate marker so they apply on top of an already v1-patched tree) ----
+MARK2 = "# [perfit-patch-v2]"
+GA_OLD = "gradient_accumulation_steps=1,"
+GA_NEW = "gradient_accumulation_steps=int(_os.environ.get('PERFIT_GRAD_ACCUM', '1')),"
+
+def patch2(path, fn):
+    p = root / path
+    s = p.read_text()
+    if MARK2 in s:
+        print(f"skip (v2 already applied): {path}"); return
+    s2 = fn(s)
+    assert s2 != s, f"nothing changed in {path}"
+    p.write_text(s2 + f"\n{MARK2}\n"); print(f"patched v2: {path}")
+
+def one(s, old, new):
+    assert s.count(old) == 1, f"expected exactly one match for: {old[:60]!r}, found {s.count(old)}"
+    return s.replace(old, new)
+
+def stage1_v2(s):
+    return one(s, GA_OLD, GA_NEW)
+
+LOAD_PARTIAL = """
+    def _load_partial(self):
+        self.partial_path = os.path.join(self.args.run_dir, "predictions.partial.jsonl")
+        self.done_users = set()
+        if not os.path.exists(self.partial_path):
+            return
+        with open(self.partial_path) as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    break  # half-written last line from a crash: ignore it, that user is redone
+                self.done_users.add(rec["user_index"])
+                self.pred_all.extend(rec["preds"])
+        print(f"RESUME: {len(self.done_users)} users already done", flush=True)
+
+    def run(self):"""
+
+def stage2_v2(s):
+    s = one(s, GA_OLD, GA_NEW)
+    s = one(s, "        self.extract_article = extractors[self.args.task_name]\n",
+               "        self.extract_article = extractors[self.args.task_name]\n        self._load_partial()\n")
+    s = one(s, "    def run(self):", LOAD_PARTIAL)
+    s = one(s, "            self.process_user(idx)\n",
+"""            if idx in self.done_users:
+                continue
+            _n0 = len(self.pred_all)
+            self.process_user(idx)
+            _rec = {"user_index": idx, "preds": self.pred_all[_n0:]}
+            with open(self.partial_path, "a") as _f:
+                _f.write(json.dumps(_rec) + "\\n"); _f.flush(); os.fsync(_f.fileno())
+""")
+    return s
+
+patch2("train/stage1_train.py", stage1_v2)
+patch2("train/stage2_train.py", stage2_v2)
