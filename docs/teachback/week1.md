@@ -1,4 +1,4 @@
-# Week 1 teach-back 
+# Week 1 teach-back
 Q1 — What is not touched by the intervention?
 
 The intervention changes only directions inside the low-rank subspace represented by \(R^T\). Any component perpendicular to that subspace remains unchanged because the intervention adds a vector lying entirely inside the subspace.
