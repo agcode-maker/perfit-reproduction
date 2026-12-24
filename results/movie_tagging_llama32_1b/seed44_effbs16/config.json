@@ -1,0 +1,20 @@
+{
+  "upstream_commit": "a3fbd8b",
+  "model": "meta-llama/Llama-3.2-1B",
+  "task": "movie_tagging",
+  "layers": "7;9;11",
+  "collective_rank": 32,
+  "personal_rank": 32,
+  "positions": "f7+l7",
+  "stage1_epochs": 3,
+  "stage2_epochs": 2,
+  "batch_size": 8,
+  "grad_accum": 2,
+  "effective_batch_size": 16,
+  "learning_rate": 0.0001,
+  "weight_decay": 0.01,
+  "warmup_ratio": 0.1,
+  "seed": 44,
+  "dtype": "float16",
+  "param_dtype": "float32"
+}
