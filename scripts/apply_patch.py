@@ -1,5 +1,8 @@
 """Idempotent patcher (v2): makes PerFit runnable on T4/P100-class GPUs, adds pilot knobs,
-gradient accumulation, and a resumable stage 2.
+gradient accumulation, a resumable stage 2, and two evaluation modes (v3):
+  PERFIT_STAGE1_ONLY=1  stage 2 skips per-user training: generate with the stage-1 checkpoint as is (paper Table 4 'Stage 1 only')
+  PERFIT_ZERO_SHOT=1    no interventions at all: plain base-model generation with the same prompt and sampling settings
+                        (still pass a --task_reft path; it is not loaded in this mode)
 
 Env vars (all optional):
   PERFIT_DTYPE        base-model dtype: bfloat16 | float16 | float32   (default bfloat16 = repo default)
@@ -117,3 +120,41 @@ def stage2_v2(s):
 
 patch2("train/stage1_train.py", stage1_v2)
 patch2("train/stage2_train.py", stage2_v2)
+
+# ---- v3 additions: ablation / baseline modes for stage 2 ----
+MARK3 = "# [perfit-patch-v3]"
+
+def patch3(path, fn):
+    p = root / path
+    s = p.read_text()
+    if MARK3 in s:
+        print(f"skip (v3 already applied): {path}"); return
+    s2 = fn(s)
+    assert s2 != s, f"nothing changed in {path}"
+    p.write_text(s2 + f"\n{MARK3}\n"); print(f"patched v3: {path}")
+
+GEN_BASE = """    def _generate_base(self, prompt_text):
+        inputs = self.tokenizer(prompt_text, return_tensors="pt")
+        inputs = {k: v.to("cuda") for k, v in inputs.items()}
+        with torch.no_grad():
+            with torch.autocast(device_type="cuda"):
+                out = self.base_model.generate(**inputs, max_new_tokens=200, do_sample=True, temperature=0.1,
+                                               top_k=10, top_p=0.9, eos_token_id=self.tokenizer.eos_token_id,
+                                               pad_token_id=self.tokenizer.pad_token_id)
+        return self.tokenizer.decode(out[0], skip_special_tokens=True)
+
+    def process_user(self, index):
+        if _os.environ.get('PERFIT_ZERO_SHOT', '0') == '1':
+            prompts, ids = self.prepare_test_data(self.test_data[index])
+            for prompt, qid in zip(prompts, ids):
+                self.pred_all.append({"id": qid, "output": strip_prompt(self._generate_base(prompt), prompt)})
+            return
+"""
+
+def stage2_v3(s):
+    s = one(s, "        trainer.train()\n",
+               "        if _os.environ.get('PERFIT_STAGE1_ONLY', '0') != '1':\n            trainer.train()\n")
+    s = one(s, "    def process_user(self, index):\n", GEN_BASE)
+    return s
+
+patch3("train/stage2_train.py", stage2_v3)
