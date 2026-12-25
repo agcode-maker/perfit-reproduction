@@ -85,9 +85,11 @@ class ClassificationEvaluator:
         ca, cb = self.counts(preds_a), self.counts(preds_b)
         idx = np.random.default_rng(seed).integers(0, self.n_users, size=(B, self.n_users))
         (aa, fa), (ab, fb) = self._boot(ca, idx), self._boot(cb, idx)
+        ea, eb = self.evaluate(preds_a), self.evaluate(preds_b)       # observed values on the full test set
         ci = lambda x: [float(np.percentile(x, 2.5)), float(np.percentile(x, 97.5))]
-        return dict(accuracy_diff=float(aa.mean() - ab.mean()), accuracy_diff_ci95=ci(aa - ab),
-                    macro_f1_diff=float(fa.mean() - fb.mean()), macro_f1_diff_ci95=ci(fa - fb))
+        # point estimate = observed difference (NOT the mean of the bootstrap replicates, which is slightly biased)
+        return dict(accuracy_diff=ea["accuracy"] - eb["accuracy"], accuracy_diff_ci95=ci(aa - ab),
+                    macro_f1_diff=ea["macro_f1"] - eb["macro_f1"], macro_f1_diff_ci95=ci(fa - fb))
 
     def majority_baseline(self):
         g = np.concatenate(self.gold); lab = np.bincount(g[g >= 0], minlength=self.k).argmax()

@@ -63,6 +63,8 @@ d = ev.paired_diff(p, p, B=300)
 assert d["accuracy_diff"] == 0 and d["accuracy_diff_ci95"] == [0.0, 0.0]
 better = random_preds(p_correct=0.7, p_invalid=0.0)
 d2 = ev.paired_diff(better, p, B=300)
+obs = ev.evaluate(better)["accuracy"] - ev.evaluate(p)["accuracy"]
+assert abs(d2["accuracy_diff"] - obs) < 1e-12, "paired_diff must report the observed difference"
 assert d2["accuracy_diff_ci95"][0] > 0, d2     # a much better run is clearly better
 
 # 4) partial predictions are refused unless asked for

@@ -9,7 +9,7 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 |---|---|---|
 | PerFit beats LoRA-C / LoRA-P, close to OPPU (LaMP-2M, 1B) | C1, C2 | **C2 passed** (within ±5 pts of Table 13); **C1 partial** (beats zero-shot; LoRA-C optional) |
 | Stage 1 only is clearly worse than full | C3 | **C3 passed** (all 3 seeds; paired 95% CIs exclude 0) |
-| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | next (design spec first) |
+| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | **in progress** (numerical core & unit tests done; model extraction next) |
 | Seed variance in the paper's Table 10 | multi-seed rerun | **1B done** (paired seed 42 vs. 43 differs by −2.1 Acc / −5.3 F1; 7B multi-seed needed to settle Table 10) |
 | Table 13: identical PerFit rows for 3B and 8B | measure 1B, 3B | **1B done**; 3B deferred/planned |
 
@@ -30,16 +30,15 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 | `seed44_effbs16` | 16 | Done | 0.572 (0.495–0.639) | 0.465 (0.423–0.494) | 0.0024 |
 | **Full PerFit 3-seed mean ± SD (`effbs16`)** | 16 | Done | **0.571 ± 0.011** | **0.451 ± 0.029** | **0.0026** |
 | `seed42_bs8` (sensitivity) | 8 | Done | 0.585 | 0.482 | 0.0027 |
-| δ-vector SVD analysis | — | Planned | — | — | — |
+| δ-vector SVD analysis | — | In progress | — | — | — |
 
 **Key findings so far:**
 - **C2 passes:** Every individual seed and the 3-seed mean (`0.571` Acc, `0.451` Macro-F1) fall within the ±5-point band of Paper Table 13 (`0.563` Acc, `0.448` Macro-F1).
-- **C3 passes:** Paired user-level bootstrap comparisons (Full minus Stage-1-only) exclude zero on all three seeds — observed gains of `+18.7 / +11.5 / +13.5` pts Acc (mean `+14.6` pts; bootstrap mean diffs `+17.9 / +11.1 / +13.0`, 95% CIs: `[+6.4, +30.4]`, `[+4.4, +17.8]`, `[+5.3, +20.7]`) and `+11.0 / +7.6 / +8.9` pts Macro-F1 (mean `+9.2` pts; bootstrap mean diffs `+10.3 / +7.1 / +8.4`, 95% CIs: `[+5.4, +14.7]`, `[+3.5, +10.3]`, `[+4.5, +12.1]`).
-- **Stage 1 vs. Stage 2 decomposition:** Plain base `Llama-3.2-1B` produces `1.000` invalid outputs (`0.000` Acc/F1), with inspected smoke-test and sample outputs echoing the prompt tag list instead of predicting a single tag. Stage 1 alone restores format adherence (`0.0030` invalid rate) and achieves observed gains over zero-shot of `+39.3` pts Acc / `+35.9` pts Macro-F1 on seed 42 (bootstrap mean diffs `+39.6` `[+34.6, +44.8]` / `+35.9` `[+31.9, +39.8]`). Stage 2 adds user-specific personalization on top, bringing seed 42 Full minus Zero-shot to `+58.1` pts Acc / `+47.0` pts Macro-F1 observed (bootstrap mean diffs `+57.5` `[+49.9, +65.5]` / `+46.3` `[+42.8, +49.7]`).
+- **C3 passes:** Paired user-level bootstrap comparisons (Full minus Stage-1-only) exclude zero on all three seeds — observed gains of `+18.7 / +11.5 / +13.5` pts Acc (3-seed mean `+14.6` pts; 95% CIs: `[+6.4, +30.4]`, `[+4.4, +17.8]`, `[+5.3, +20.7]`) and `+11.0 / +7.6 / +8.9` pts Macro-F1 (mean `+9.2` pts; 95% CIs: `[+5.4, +14.7]`, `[+3.5, +10.3]`, `[+4.5, +12.1]`), consistent in direction and scale with the paper's 7B gap (`+16.4` pts Acc).
+- **Stage 1 vs. Stage 2 decomposition:** Plain base `Llama-3.2-1B` produces `1.000` invalid outputs (`0.000` Acc/F1) because it echoes the prompt tag list instead of following the output format. Stage 1 alone restores format adherence (`0.0030` invalid rate) and sits `+17.9` pts above the full-test majority baseline (`0.246`) on 3-seed mean accuracy (`0.425`, or `+14.8` pts on seed 42 alone), while Stage 2 personalization adds the remaining `+14.6` pts Acc / `+9.2` pts Macro-F1.
 - **User-sampling uncertainty vs. seed spread:** A single full PerFit run carries roughly ±7–8 points of user-sampling uncertainty on accuracy (95% CI width ~0.14–0.16), much wider than the cross-seed SD (`±0.011`). On Stage-1-only, accuracy CIs are narrower (~0.05–0.10 wide), suggesting uneven personalization gains across users.
-- **Seeds differ measurably:** On a paired user-bootstrap comparison, seed 43 trails seed 42 by `−2.1` pts Acc observed (bootstrap mean diff `−2.1` pts, 95% CI `[−3.8, −0.5]`) and `−5.3` pts Macro-F1 observed (bootstrap mean diff `−5.3` pts, 95% CI `[−7.3, −3.4]`), with only 73–83% exact output agreement across seeds (partly driven by `temperature=0.1` generation sampling). While consistent with our concern about Table 10's near-zero variance, a 7B multi-seed run would be needed to test Table 10 directly.
+- **Seeds differ measurably:** On a paired user-bootstrap comparison, seed 43 trails seed 42 by `−2.1` pts Acc (`95% CI: [−3.8, −0.5]`) and `−5.3` pts Macro-F1 (`[−7.3, −3.4]`), with only 73–83% exact output agreement across seeds (partly driven by `temperature=0.1` generation sampling). While consistent with our concern about Table 10's near-zero variance, a 7B multi-seed run would be needed to test Table 10 directly.
 - **Batch-size sensitivity (`effbs16` vs. `bs8`, seed 42):** Moving from `BS=8` to effective `BS=16` (`BS=8 × grad_accum=2`) changed accuracy by `−0.4` pts (`95% CI: [−1.4, +0.6]`) and Macro-F1 by `−1.2` pts (`[−2.6, +0.3]`), with paired 95% CIs including zero (not statistically detectable here; logged in `docs/decisions.md` #5).
-- **Note on `eval_harness.py` paired point estimates:** `paired_diff` reports the bootstrap mean difference (`aa.mean() - ab.mean()`) across resampled user sets, which sits ~0.4–0.8 pts from the raw observed difference due to finite-sample ratio bias over unequal user query counts.
 
 ## Quick start
 ```bash
@@ -47,6 +46,7 @@ bash scripts/setup_perfit.sh      # clones upstream PerFit at pinned commit a3fb
 python tests/test_patch_resume.py # verifies crash-safe Stage-2 resumption (no GPU needed)
 python tests/test_patch_modes.py  # verifies stage-1-only and zero-shot Stage-2 modes (no GPU needed)
 python tests/test_eval_harness.py # verifies user-bootstrap evaluator against upstream definitions
+python tests/test_delta_analysis.py # verifies SVD rank, mean-energy share, and random-prefix control math
 
 # Evaluate a run or compare two runs with paired user-level bootstrap CIs:
 python -m src.eval_harness --task movie_tagging \
@@ -58,8 +58,8 @@ See `notebooks/perfit_llama32_1b_seeds_effbs16.ipynb` for the 3-seed `Llama-3.2-
 ## Repository layout
 - `configs/` — run configuration templates
 - `scripts/` — upstream setup (`setup_perfit.sh`) and idempotent T4/resume/ablation patcher (`apply_patch.py`)
-- `src/` — run logging (`runlog.py`) and user-bootstrap evaluation harness (`eval_harness.py`)
-- `tests/` — CPU-only unit tests for patch modes, crash resumption, and evaluator parity
+- `src/` — run logging (`runlog.py`), user-bootstrap evaluation harness (`eval_harness.py`), and $\delta$-vector SVD core (`delta_analysis.py`)
+- `tests/` — CPU-only unit tests for patch modes, crash resumption, evaluator parity, and $\delta$-vector SVD math
 - `results/` — committed `config.json`, `run_metrics.json`, and `predictions.json` per run
 - `docs/` — daily log, design decisions, paper spec, upstream code walkthrough, and weekly teach-backs
 - `notebooks/` — Colab T4 execution notebooks (outputs cleared)
