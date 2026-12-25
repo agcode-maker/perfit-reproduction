@@ -50,3 +50,20 @@
   - Ran 3-user Colab T4 dry-run (`PERFIT_GRAD_ACCUM=2`, `PERFIT_MAX_USERS=3`) with a manual interrupt after user 0; restart printed `RESUME: 1 users already done` and finished with `124/124` unique predictions (`[0, 1, 2]`).
 - Next:
   - Launch 3 headline seeds (`42, 43, 44`) on `Llama-3.2-1B` LaMP-2M with `BS=8 x PERFIT_GRAD_ACCUM=2` (effective batch 16).
+
+
+  ## 2026-12-25 — Stage-1-only (3 seeds) and zero-shot base 1B ablations complete
+- Ran v3 GPU smoke test on T4 (`PERFIT_MAX_USERS=1`): both `stage1only` and `zero_shot` ran with `train_runtime_seen=False` (`42` queries). Verified `lib/utils.py` prompt stripping cleanly removed the prompt in `zero_shot`; base 1B echoed the candidate tag list until `max_new_tokens=200`.
+- Completed Stage-1-only across seeds 42, 43, 44 (~19 min/seed, ~4.4 GB VRAM):
+  - `seed42_stage1only`: Acc `0.3934` (`0.3464–0.4485`), F1 `0.3595` (`0.3194–0.3976`), invalid `0.0030`
+  - `seed43_stage1only`: Acc `0.4446` (`0.4147–0.4698`), F1 `0.3410` (`0.3162–0.3610`), invalid `0.0027`
+  - `seed44_stage1only`: Acc `0.4367` (`0.4154–0.4605`), F1 `0.3762` (`0.3445–0.4044`), invalid `0.0033`
+  - Mean ± SD: Acc `0.425 ± 0.028`, F1 `0.359 ± 0.018`
+- Completed `zero_shot_seed42` (14,676s / ~4.08h on T4, 2,559 MiB VRAM): Acc `0.000`, F1 `0.000`, invalid `1.000`. Normalized `peak_vram_mib` from `[2559]` to `2559` in `run_metrics.json`.
+- Paired bootstrap (`src/eval_harness.py`, `preds` minus `preds2`, `B=2000`):
+  - Seed 42 Full − S1-only: Acc boot diff `+0.1788` `[0.0638, 0.3045]`, F1 `+0.1031` `[0.0540, 0.1472]`
+  - Seed 43 Full − S1-only: Acc boot diff `+0.1109` `[0.0442, 0.1778]`, F1 `+0.0711` `[0.0354, 0.1035]`
+  - Seed 44 Full − S1-only: Acc boot diff `+0.1302` `[0.0530, 0.2072]`, F1 `+0.0837` `[0.0452, 0.1211]`
+  - **C3 passed** on all 3 seeds.
+- Noted `eval_harness.py` prints `aa.mean() - ab.mean()` in `paired_diff` (slight ratio-estimator offset vs. raw observed difference).
+- Next: δ-vector SVD design spec in `docs/decisions.md` (Section 3.1 + Appendix B.1) before implementing `src/delta_analysis.py`.
