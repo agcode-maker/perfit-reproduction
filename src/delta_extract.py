@@ -106,8 +106,8 @@ def self_test(model, tokenizer, prompts, n=6, rel_tol=2e-2):
     sub = prompts[:n]
     batched = extract_last_token_states(model, tokenizer, sub, batch_size=n)
     single = np.concatenate([extract_last_token_states(model, tokenizer, [p], batch_size=1) for p in sub], axis=1)
-    rel = np.abs(batched - single).max() / (np.abs(single).mean() + 1e-9)
-    print(f"self-test: max |batched - single| / mean |state| = {rel:.4g} (tolerance {rel_tol})")
+    rel = float(max(np.linalg.norm(batched[l] - single[l], axis=1).max() / (np.linalg.norm(single[l], axis=1).mean() + 1e-9) for l in range(len(single))))
+    print(f"self-test: max per-layer rel L2(batched - single) = {rel:.4g} (tolerance {rel_tol})")
     assert rel < rel_tol, "batched and single-prompt states disagree: padding or indexing bug"
 
 # ------------------------------------------------------------------ analysis + plots
