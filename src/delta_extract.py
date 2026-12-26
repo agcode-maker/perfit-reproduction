@@ -123,7 +123,10 @@ def analyse(orig, pers, user_index, n_users, main_layer, out_dir, rand=None, nam
         d_rand = np.stack([delta_vectors(orig[l], rand[l], user_index, n_users) for l in range(L + 1)]).astype(np.float32)
         ctrl = random_control(deltas[main_layer], d_rand[main_layer])
         result["random_control"] = {k: np.asarray(v).tolist() for k, v in ctrl.items()}
-        result["random_control_mean_energy_fraction"] = summarize(d_rand[main_layer])["mean_energy_fraction"]
+        rs = summarize(d_rand[main_layer])          # full rank summary of the RANDOM-prefix deltas: the noise/generic baseline
+        result["random_control_mean_energy_fraction"] = rs["mean_energy_fraction"]
+        result["random_control_summary"] = rs       # compare its CENTERED ranks with result["main"]["centered"]
+        result["random_control_layerwise"] = {l: summarize(d_rand[l]) for l in range(1, L + 1)}
     (out_dir / "summary.json").write_text(json.dumps(result, indent=2))
     np.savez_compressed(out_dir / "deltas.npz", deltas=deltas)          # big: keep on Drive, do NOT commit
     try:
