@@ -3,16 +3,16 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 
 - Paper: https://openreview.net/pdf/d02beab7753d640da1f4b85602bba376edb8806e.pdf
 - Authors' code: https://github.com/JiahongLiu21/PerFit (no license file; not copied here, cloned at a pinned commit `a3fbd8b`)
-- Mid-evaluation report: [`docs/mid_eval_report.md`](docs/mid_eval_report.md)
+- Mid-evaluation report: [`docs/mid_eval_submission.md`](docs/mid_eval_submission.md)
 
 ## Status
 | Claim | Planned check | Status |
 |---|---|---|
 | PerFit beats LoRA-C / LoRA-P, close to OPPU (LaMP-2M, 1B) | C1, C2 | **C2 passed** (within ±5 pts of Table 13); **C1 not yet testable** (beats zero-shot; LoRA-C, LoRA-P, and OPPU next) |
 | Stage 1 only is clearly worse than full | C3 | **C3 passed** (all 3 seeds; paired 95% CIs exclude 0) |
-| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | **done on 1B**: uncentered ranks `1/1/4/16` at `k=1` and `1/1/3/14` at `k=4` (paper, 7B: `1/1/3/12`); mean shift carries `85.5%` of energy; centered ranks `36/53/83/149` vs. `63/89/131/219` random-prefix baseline; random-prefix control `23.6×` smaller on PC1 (`results/delta/`) |
+| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | **done on 1B**: uncentered ranks `1/1/4/16` at `k=1` and `1/1/3/14` at `k=4` (paper, 7B: `1/1/3/12`); mean shift carries `85.5%` of energy; centered ranks `36/53/83/149` vs. `63/89/131/219` random-prefix control; random-prefix control `23.6×` smaller on PC1 (`results/delta/`) |
 | Seed variance in the paper's Table 10 | multi-seed rerun | **1B done** (paired seed 42 vs. 43 differs by −2.1 Acc / −5.3 F1; 7B multi-seed needed to settle Table 10) |
-| Table 13: identical PerFit rows for 3B and 8B | measure 1B, 3B | **1B done**; 3B planned on institute GPUs after Jan 3 |
+| Table 13: identical PerFit rows for 3B and 8B | measure 1B, 3B | **1B done**; 3B planned on Modal / institute GPUs after Jan 3 |
 
 ## Results (`meta-llama/Llama-3.2-1B`, LaMP-2M)
 95% confidence intervals are computed via user-level bootstrap resampling (`src/eval_harness.py`, `B=2000`) over all 100 test users (3,302 queries).
@@ -42,9 +42,9 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 
 **Key findings so far:**
 - **C2 passes:** Every individual seed and the 3-seed mean (`0.571` Acc, `0.451` Macro-F1) fall within the ±5-point band of Paper Table 13 (`0.563` Acc, `0.448` Macro-F1).
-- **C3 passes:** Paired user-level bootstrap comparisons (Full minus Stage-1-only) exclude zero on all three seeds — observed gains of `+18.7 / +11.5 / +13.5` pts Acc (3-seed mean `+14.6` pts; 95% CIs: `[+6.4, +30.4]`, `[+4.4, +17.8]`, `[+5.3, +20.7]`) and `+11.0 / +7.6 / +8.9` pts Macro-F1 (mean `+9.2` pts; 95% CIs: `[+5.4, +14.7]`, `[+3.5, +10.3]`, `[+4.5, +12.1]`), consistent in direction and scale with the paper's 7B gap (`+16.4` pts Acc).
+- **C3 passes:** Paired user-level bootstrap comparisons (Full minus Stage-1-only, computed from unrounded values) exclude zero on all three seeds — observed gains of `+18.7 / +11.5 / +13.5` pts Acc (3-seed mean `+14.6` pts; 95% CIs: `[+6.4, +30.4]`, `[+4.4, +17.8]`, `[+5.3, +20.7]`) and `+11.0 / +7.6 / +8.9` pts Macro-F1 (mean `+9.2` pts; 95% CIs: `[+5.4, +14.7]`, `[+3.5, +10.3]`, `[+4.5, +12.1]`), consistent in direction and scale with the paper's 7B gap (`+16.4` pts Acc).
 - **Stage 1 vs. Stage 2 decomposition:** Plain base `Llama-3.2-1B` produces `1.000` invalid outputs (`0.000` Acc/F1) because it echoes the prompt tag list instead of following the output format. Stage 1 alone restores format adherence (`0.0030` invalid rate) and sits `+17.9` pts above the full-test majority baseline (`0.246`) on 3-seed mean accuracy (`0.425`), while Stage 2 personalization adds the remaining `+14.6` pts Acc / `+9.2` pts Macro-F1.
-- **δ-vector structure:** Uncentered ranks on 1B closely match Paper Table 5 (`1/1/4/16` at `k=1`, `1/1/3/14` at `k=4`), driven by the shared mean shift carrying `85.5–87.5%` of total energy. Removing the mean reveals a higher-rank personal subspace (`36/53/83/149` at `k=1`, close to PerFit's personal rank `32`), which remains 32–43% more compressed than the equal-length random-prefix baseline (`63/89/131/219`) while projecting `23.6×` (`k=1`) to `35.4×` (`k=4`) stronger along PC1.
+- **δ-vector structure:** Uncentered ranks on 1B closely match Paper Table 5 (`1/1/4/16` at `k=1`, `1/1/3/14` at `k=4`), driven by the shared mean shift carrying `85.5–87.5%` of total energy. Removing the mean shows user-specific variation spreads across tens of dimensions (`36/53/83/149` at `k=1`) rather than 1–4. Compared to equal-length random prefixes (`63/89/131/219` centered), real history yields 32–43% lower centered ranks and projects `23.6×` (`k=1`) to `35.4×` (`k=4`) stronger along PC1—though random prefixes also put `83.3%` of their energy into their mean (`1/2/7/35` uncentered) and are not a pure sampling-noise baseline, so split-half and wrong-user controls are planned next.
 - **User-sampling uncertainty vs. seed spread:** A single full PerFit run carries roughly ±7–8 points of user-sampling uncertainty on accuracy (95% CI width ~0.14–0.16), much wider than the cross-seed SD (`±0.011`). On a paired bootstrap test, seed 43 trails seed 42 by `−2.1` pts Acc (`[−3.8, −0.5]`) and `−5.3` pts Macro-F1 (`[−7.3, −3.4]`), with 73–83% exact output agreement across seeds.
 - **Batch-size sensitivity (`effbs16` vs. `bs8`, seed 42):** Moving from `BS=8` to effective `BS=16` (`BS=8 × grad_accum=2`) changed accuracy by `−0.4` pts (`[−1.4, +0.6]`) and Macro-F1 by `−1.2` pts (`[−2.6, +0.3]`), with paired 95% CIs including zero (logged in `docs/decisions.md` #5).
 
@@ -65,7 +65,6 @@ python -m src.eval_harness --task movie_tagging \
 # Run delta-vector extraction + SVD + random-prefix control (GPU):
 python -m src.delta_extract --task movie_tagging --model meta-llama/Llama-3.2-1B \
   --out results/delta/movie_llama32_1b_k1 --main-layer 8 --random-control
-
 ```
 See `notebooks/perfit_llama32_1b_seeds_effbs16.ipynb` (3-seed headline runs), `notebooks/perfit_llama32_1b_ablations.ipynb` (Stage-1-only & zero-shot), `notebooks/perfit_delta_svd.ipynb` (δ-vector extraction), and `notebooks/perfit_pilot.ipynb` (earlier TinyLlama pilot).
 

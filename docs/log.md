@@ -77,12 +77,12 @@
   - Completed full 829-user Stage-1 `meta-llama/Llama-3.2-1B` δ-vector extraction on LaMP-2M (`3,181` queries, `0.0%` no-signal BM25) for both `k=1` and `k=4` with `--random-control`, plus re-ran `k=1` with `random_control_summary`:
     - `k=1` (layer 8): `mean_energy_fraction = 0.855`, uncentered ranks `1 / 1 / 4 / 16`, centered ranks `36 / 53 / 83 / 149`, PC1 real/random `23.6×` (`PC2 = 5.0×`).
     - `k=4` (layer 8): `mean_energy_fraction = 0.875`, uncentered ranks `1 / 1 / 3 / 14`, centered ranks `40 / 59 / 92 / 164`, PC1 real/random `35.4×` (`PC2 = 3.4×`).
-    - Random-prefix baseline (`k=1`, layer 8): `mean_energy_fraction = 0.833`, uncentered ranks `1 / 2 / 7 / 35`, centered ranks `63 / 89 / 131 / 219`.
+    - Random-prefix control (`k=1`, layer 8): `mean_energy_fraction = 0.833`, uncentered ranks `1 / 2 / 7 / 35`, centered ranks `63 / 89 / 131 / 219`.
     - Layer sweep (`k=1`): uncentered `r@0.8 = 1` across layers `1–10`, rising to `3–6` in layers `11–15` (mean-energy `0.92` at L1 / `0.95` at L2 → `0.63` at L15; L16 excluded as HF post-RMSNorm).
   - Committed compact `summary.json` and `delta_analysis.png` outputs to `results/delta/` (keeping `deltas.npz` gitignored on Drive), stripped saved outputs across all notebooks in `notebooks/`, and added `notebooks/perfit_delta_svd.ipynb`.
   - **Correction to Dec 23 log entry:** The two PDFs were still present in four older commits (`d1b15ae`, `effa8e1`, `ae7cfb6`, `d360f86`, `.git` ~32 MB). Purged them from Git history via `git filter-repo --invert-paths --path-glob "docs/*.pdf"` and verified `.git` size and GitHub history.
   - Finalized `docs/mid_eval_report.md` and synced `README.md` and `docs/decisions.md` for Dec 27 EOD mid-evaluation.
 - Learned (in my own words):
-  - Uncentered rank-1 alone is a weak test of personalization because even an equal-length random prefix gets uncentered rank `1` at 80% energy (`83.3%` in its mean). What actually supports PerFit's motivation is the paired control: real history shifts `23.6×–35.4×` further along the real shared direction and compresses centered user variation by 32–43% relative to the random-prefix noise baseline (`36` vs. `63` at 80% energy).
-- Next (post-mid-eval, moving to institute GPUs after Jan 3):
-  - Implement and run LoRA-C, LoRA-P, and OPPU (to test C1) + Stage-2-only ablation, then layer sweep, cold-start, `Llama-3.2-3B`, and `Llama-2-7B` / LaMP-2N δ-vector and multi-seed checks.
+  - Uncentered rank-1 alone is a weak test of personalization because even an equal-length random prefix gets uncentered rank `1` at 80% energy (`83.3%` in its mean). Real history shifts `23.6×–35.4×` further along PC1 and has 32–43% lower centered ranks than equal-length random prefixes (`36` vs. `63` at 80% energy), though random prefixes are not a pure sampling-noise baseline so split-half and wrong-user-history controls are needed to isolate ~3.8-query sampling noise.
+- Next (post-mid-eval, trying Modal first if available or institute GPUs after Jan 3):
+  - Implement and run LoRA-C, LoRA-P, and OPPU (to test C1) + Stage-2-only ablation, add wrong-user-history and split-half δ-vector controls, then run layer sweep, cold-start, `Llama-3.2-3B`, and `Llama-2-7B` / LaMP-2N δ-vector and multi-seed checks.

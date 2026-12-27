@@ -1,5 +1,5 @@
 # Mid-Evaluation Report: PerFit under Constraints (Reproducibility Track)
-Akarsh Garg · Repo: https://github.com/agcode-maker/perfit-reproduction · Full notes and logs: `docs/mid_eval_report.md`
+Akarsh Garg · Repo: https://github.com/agcode-maker/perfit-reproduction 
 
 ## 1. Work completed so far
 
