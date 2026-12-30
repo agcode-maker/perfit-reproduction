@@ -88,7 +88,7 @@
   - Implement and run LoRA-C, LoRA-P, and OPPU (to test C1) + Stage-2-only ablation, add wrong-user-history and split-half δ-vector controls, then run layer sweep, cold-start, `Llama-3.2-3B`, and `Llama-2-7B` / LaMP-2N δ-vector and multi-seed checks.
 
 
-  ---
+---
 
 ## 2026-12-30 — Modal setup, smoke tests, and Wave 1 predictions (pre-result)
 - Did:
@@ -113,3 +113,23 @@
   - Re-run `python scripts/apply_patch.py third_party/PerFit` on the Colab/Drive copy before running any Colab jobs (e.g., δ controls).
 - Next:
   - Commit and push `modal_run.py` + `docs/log.md` to `main`, then launch all four detached Wave 1 jobs on Modal (`lora_c` + `oppu`, `lora_p`, `main` regression, `s2only_cp` + `s2only_p`) and monitor Modal Usage after ~30 min.
+
+---
+
+## 2026-12-31 — Wave 1 results complete & Wave 2 predictions (pre-result)
+- Wave 1 results (`meta-llama/Llama-3.2-1B`, LaMP-2M, seed 42, 3,302 queries / 100 users, Modal T4 FP16):
+  - **PerFit (`main_seed42`, Modal regression):** Acc `0.5784` (`0.4955–0.6540`), F1 `0.4692` (`0.4288–0.4945`), invalid `0.0030` (paired vs. Colab `seed42_effbs16`: Acc `-0.0021` `[-0.0083, +0.0039]`, F1 `-0.0006` `[-0.0093, +0.0088]`).
+  - **OPPU (`oppu_seed42`):** Acc `0.5497` (`0.4652–0.6302`), F1 `0.4303` (`0.3911–0.4518`), invalid `0.0006` (PerFit − OPPU: Acc `+0.0288` `[+0.0060, +0.0553]`, F1 `+0.0389` `[+0.0081, +0.0678]`; suggestive pending seeds 43–44).
+  - **LoRA-C (`lora_c_seed42`):** Acc `0.3967` (`0.3418–0.4602`), F1 `0.3503` (`0.3109–0.3893`), invalid `0.0006` (PerFit − LoRA-C: Acc `+0.1817`, F1 `+0.1190`).
+  - **LoRA-P (`lora_p_seed42`):** Acc `0.1575` (`0.0000–0.3253`), F1 `0.0508` (`0.0000–0.0619`), invalid `0.8050` (PerFit − LoRA-P: Acc `+0.4210`, F1 `+0.4184`; 98/100 users emit invalid tags).
+  - **Stage-2-only rank 64 (`s2only_cp`):** Acc `0.3789` (`0.2482–0.5000`), F1 `0.2442` (`0.1955–0.2690`), invalid `0.2520` (PerFit − `s2only_cp`: Acc `+0.1996`, F1 `+0.2251`).
+  - **Stage-2-only rank 32 (`s2only_p`):** Acc `0.3128` (`0.1647–0.4497`), F1 `0.1997` (`0.1419–0.2293`), invalid `0.4694` (PerFit − `s2only_p`: Acc `+0.2656`, F1 `+0.2696`).
+  - **Diagnosis note:** Stage-2-only invalid rate strongly tracks profile size (Spearman `-0.82` for r64, `-0.79` for r32; 73% invalid in smallest third vs. 10% in largest third for r64), pointing to under-training of the output format in 2 epochs without Stage-1 warmup.
+- Infrastructure & launch notes:
+  - Applied absolute-path fix in `scripts/run_perfit.py` + regression test `7c` in `tests/test_run_perfit.py`; added `scripts/launch_wave.py` and `logs/` to `.gitignore`; kept `torch==2.5.1`, `peft==0.13.2`, `accelerate==1.0.1` pins in `modal_run.py`.
+  - Pushed commit `76c2cc9` and verified `tests/test_run_perfit.py` on Modal (`ap-S1RNfmwh1Iyh36Vhwy2tFd`, `ALL run_perfit TESTS PASSED`, exit 0 in 125 s).
+  - Launched all 10 Wave 2 jobs (`layer0/3/6/9/12/15`, `cold10`, `cold100`, `s2only_cp_e6`, `base43_c_oppu`) and all 4 Wave 3 jobs (`base43_p`, `base44_c_oppu`, `base44_p`, `main_3b`), staggering retries after hitting Modal's `AppCreate` burst rate limit (`RESOURCE_EXHAUSTED`). Stopped a duplicate `base44_p` container (`ap-74YPvvWlMnJTRUqdl5u4DG`) while keeping the original (`ap-ScVzxmLXLBumNLvTVHmNcz`); verify `3302` queries on `lora_p_seed44` when scoring.
+- Predictions before Wave 2 results (`Llama-3.2-1B`, LaMP-2M, seed 42):
+  - **Layer 15 collapse (`layer15` vs. `layer0..12`):** Expect `layer15` (final transformer block of 16) to degrade noticeably compared to mid-layers (`layer6`/`layer9`)—likely collapsing or dropping sharply just like layer 31/32 in the paper's Table 11, consistent with our δ-vector layer sweep showing mean-energy fraction falling from `0.95` at L2 to `0.63` at L15 and uncentered rank rising at L11–15.
+  - **Cold start (`cold100` vs. `cold10` vs. full PerFit):** Expect `cold100` (100 of 829 Stage-1 users, ~336 rows) to come within a few percentage points of full PerFit (`~0.54–0.57` Acc) because ~336 examples should be enough to lock in the 15-tag output format and general task structure, while `cold10` (~44 rows) will trail significantly due to weaker format warmup.
+  - **6-epoch Stage-2-only (`s2only_cp_e6`):** Expect 6 epochs (3× more gradient steps per user) to sharply cut the `25.2%` invalid-output rate—especially on the smallest-profile users—and lift accuracy into the mid-`0.40s` to low-`0.50s`, though probably still slightly below full PerFit if small-history users overfit their own label distribution.
