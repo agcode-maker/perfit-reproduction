@@ -9,6 +9,11 @@ Env vars (all optional):
   PERFIT_PARAM_DTYPE  dtype of trainable intervention params           (default bfloat16)
   PERFIT_FP16         "1" -> HF Trainer uses fp16 AMP instead of bf16  (for T4)
   PERFIT_MAX_S1       cap on stage-1 training samples                  (default: all)
+  PERFIT_MAX_S1_USERS (v4) stage 1 trains on only N randomly chosen users (cold start, paper Table 14)
+  PERFIT_S1_USER_SEED (v4) seed of that user draw (default 0); change it for paper Table 15 style batches
+  PERFIT_FRESH_RANK   (v4) stage 2 ignores --task_reft and trains a fresh rank-R intervention per user
+                      (paper Table 4 'Stage-2 only': R=64 is 'C+P', R=32 is 'P'). --task_reft is still a required
+                      argument, pass any string
   PERFIT_MAX_USERS    cap on stage-2 users                             (default: all)
   PERFIT_GRAD_ACCUM   gradient accumulation steps, both stages         (default: 1)
                       effective batch = --batch_size x PERFIT_GRAD_ACCUM
@@ -158,3 +163,69 @@ def stage2_v3(s):
     return s
 
 patch3("train/stage2_train.py", stage2_v3)
+
+# ---- v4 additions: cold start (user cap in stage 1) and stage-2-only ablation ----
+MARK4 = "# [perfit-patch-v4]"
+
+def patch4(path, fn):
+    p = root / path
+    s = p.read_text()
+    if MARK4 in s:
+        print(f"skip (v4 already applied): {path}"); return
+    s2 = fn(s)
+    assert s2 != s, f"nothing changed in {path}"
+    p.write_text(s2 + f"\n{MARK4}\n"); print(f"patched v4: {path}")
+
+def stage1_v4(s):
+    return one(s, "        for user in self.train_data:\n",
+        "        _nu = int(_os.environ.get('PERFIT_MAX_S1_USERS', '0'))\n"
+        "        _users = self.train_data\n"
+        "        if _nu and _nu < len(_users):\n"
+        "            import random as _rnd\n"
+        "            _users = _rnd.Random(int(_os.environ.get('PERFIT_S1_USER_SEED', '0'))).sample(list(_users), _nu)\n"
+        "            print(f'COLD START: stage 1 uses {len(_users)} of {len(self.train_data)} users', flush=True)\n"
+        "        for user in _users:\n")
+
+OLD_LOAD = """        reft_model = pyreft.ReftModel.load(self.args.task_reft, self.base_model)
+        for _, intervention in reft_model.interventions.items():
+            if intervention.__class__.__name__ == "GlobalLocalUnOrthIterativeLoreftIntervention":
+                intervention.enable_local_update()
+                intervention.freeze_global_params()
+            else:
+                warnings.warn(f"Unhandled intervention type: {intervention.__class__.__name__}")
+"""
+NEW_LOAD = """        _fr = int(_os.environ.get('PERFIT_FRESH_RANK', '0'))
+        if _fr:
+            reft_model = self._fresh_reft(_fr, index)
+        else:
+            reft_model = pyreft.ReftModel.load(self.args.task_reft, self.base_model)
+            for _, intervention in reft_model.interventions.items():
+                if intervention.__class__.__name__ == "GlobalLocalUnOrthIterativeLoreftIntervention":
+                    intervention.enable_local_update()
+                    intervention.freeze_global_params()
+                else:
+                    warnings.warn(f"Unhandled intervention type: {intervention.__class__.__name__}")
+"""
+FRESH = """    def _fresh_reft(self, rank, index):
+        # Stage-2-only ablation: a brand-new rank-`rank` intervention at the same layers/positions as stage 1,
+        # trained from scratch on this user's history (global part only, no local part, nothing frozen).
+        _torch.manual_seed(self.args.seed * 1000 + index)
+        reps = [{"layer": l, "component": "block_output", "low_rank_dimension": rank,
+                 "intervention": GlobalLocalUnOrthIterativeLoreftIntervention(
+                     embed_dim=self.base_model.config.hidden_size, low_rank_dimension=rank, dropout=0.05,
+                     user_low_rank_dimension=rank, update_local=False, use_alpha=False)}
+                for l in self.intervene_layer]
+        return pyreft.get_reft_model(self.base_model, pyreft.ReftConfig(representations=reps))
+
+    def process_user(self, index):
+"""
+
+def stage2_v4(s):
+    s = one(s, OLD_LOAD, NEW_LOAD)
+    s = one(s, "    def process_user(self, index):\n", FRESH)
+    s = one(s, "from lib.reft_module import LampReftGenerationDataset\n",
+               "from lib.reft_module import LampReftGenerationDataset, GlobalLocalUnOrthIterativeLoreftIntervention\n")
+    return s
+
+patch4("train/stage1_train.py", stage1_v4)
+patch4("train/stage2_train.py", stage2_v4)

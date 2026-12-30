@@ -12,7 +12,7 @@ Colab / institute GPU (after scripts/setup_perfit.sh):
   PYTHONPATH=. python -m src.lora_baselines --mode lora_c --model meta-llama/Llama-3.2-1B --out runs/lora_c_seed42 \
          --stage1-adapter runs/stage1_lora_seed42 --seed 42 --dry-run          # 2-minute smoke test first
 """
-import argparse, json, os, time
+import argparse, contextlib, json, os, time
 from pathlib import Path
 
 IGNORE_INDEX = -100
@@ -90,12 +90,17 @@ def run_per_user(users, process_user, out_dir, limit=None):
 # ------------------------------------------------------------------ model part (torch + transformers + peft)
 def _dtype_flags():
     import torch
+    if not torch.cuda.is_available():               # CPU (used only by tests/test_lora_baselines_cpu.py): plain fp32
+        return torch.float32, False, False
     bf16 = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8
     return (torch.bfloat16 if bf16 else torch.float16), bf16, (not bf16)
 
 def load_base(model_name, dtype):
     from transformers import AutoModelForCausalLM
-    return AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=dtype, device_map="cuda")
+    import torch
+    if torch.cuda.is_available():
+        return AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=dtype, device_map="cuda")
+    return AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=dtype)
 
 def make_lora(model, targets):
     from peft import LoraConfig, get_peft_model
@@ -128,8 +133,10 @@ def generate(model, tok, prompts, batch_size=8, max_new_tokens=200):
     model.eval(); out = []
     for b in range(0, len(prompts), batch_size):
         chunk = prompts[b:b + batch_size]
-        enc = tok(chunk, return_tensors="pt", padding=True).to(model.device)
-        with torch.no_grad(), torch.autocast(device_type="cuda", dtype=dtype):
+        enc = tok(chunk, return_tensors="pt", padding=True)
+        enc = {k: v.to(model.device) for k, v in enc.items() if k in ("input_ids", "attention_mask")}   # drop e.g. token_type_ids
+        amp = torch.autocast(device_type="cuda", dtype=dtype) if model.device.type == "cuda" else contextlib.nullcontext()
+        with torch.no_grad(), amp:
             gen = model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=True, temperature=0.1, top_k=10, top_p=0.9,
                                  eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id)
         out += [t.strip() for t in tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)]

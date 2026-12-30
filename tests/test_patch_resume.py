@@ -18,7 +18,7 @@ stub("torch", bfloat16="bf16", float16="fp16", float32="fp32", cuda=SimpleNamesp
 stub("pyreft", ReftDataCollator=object, parse_positions=lambda *a, **k: None)
 stub("transformers", AutoModelForCausalLM=object, AutoTokenizer=object, TrainingArguments=object)
 stub("datasets", Dataset=object)
-stub("lib"); stub("lib.reft_module", LampReftGenerationDataset=object)
+stub("lib"); stub("lib.reft_module", LampReftGenerationDataset=object, GlobalLocalUnOrthIterativeLoreftIntervention=object)
 stub("lib.utils", extractors={}, get_first_k_tokens=lambda *a, **k: None, name2taskid={})
 
 def load_patched_stage2():
