@@ -27,8 +27,8 @@ REPO_URL = "https://github.com/agcode-maker/perfit-reproduction.git"
 # transformers 4.45.1 is what your Colab results used. The other pins are the versions I ran the CPU tests with
 # (pyreft 0.1.0 + pyvene 0.1.8 + peft 0.22.0 + datasets 3.6.0). torch is left unpinned so Modal gets a CUDA build.
 # Every run_perfit.py run records the versions it actually used in config.json.
-PACKAGES = ["torch", "transformers==4.45.1", "peft==0.22.0", "pyreft==0.1.0", "pyvene==0.1.8", "datasets==3.6.0",
-            "accelerate", "evaluate", "rouge_score", "nltk", "absl-py", "rank_bm25", "matplotlib", "scikit-learn", "numpy<2.4"]
+PACKAGES = ["torch==2.5.1", "transformers==4.45.1", "peft==0.13.2", "pyreft==0.1.0", "pyvene==0.1.8", "datasets==3.6.0",
+            "accelerate==1.0.1", "evaluate", "rouge_score", "nltk", "absl-py", "rank_bm25", "matplotlib", "scikit-learn", "numpy<2.4"]
 
 app = modal.App("perfit-reproduction")
 vol = modal.Volume.from_name("perfit-vol", create_if_missing=True)
