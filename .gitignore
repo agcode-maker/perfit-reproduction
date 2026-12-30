@@ -16,3 +16,4 @@ results/**/*.ckpt
 docs/*.pdf
 results/**/deltas.npz
 runs/
+logs/

@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Launch a batch of detached Modal jobs from one command (no copy-pasting of long command lines).
+
+  python scripts/launch_wave.py 2 --dry-run      # prints every job, starts nothing
+  python scripts/launch_wave.py 2                # starts wave 2 (10 jobs, one T4 each)
+  python scripts/launch_wave.py 2 --only layer3 cold10
+
+Each job is `python -m modal run --detach modal_run.py --gpu G --minutes M --cmd "..."`, started in the background; its console
+output goes to logs/<job>.log (so you can close the terminal). Modal Starter allows 10 GPUs at once, extra jobs wait in the queue.
+Run it from the repo root, after `git push` (Modal clones GitHub, not your laptop).
+"""
+import argparse, subprocess, sys
+from pathlib import Path
+
+PF = "python scripts/run_perfit.py --seed 42 --out runs --results-dir runs/results_perfit"
+BASE = "PYTHONPATH=. python -m src.lora_baselines --model meta-llama/Llama-3.2-1B"
+
+
+def chain(seed):
+    s = f"--seed {seed}"
+    return (f"{BASE} --mode lora_c --out runs/lora_c_seed{seed} --stage1-adapter runs/stage1_lora_seed{seed} {s} && "
+            f"{BASE} --mode oppu --out runs/oppu_seed{seed} --stage1-adapter runs/stage1_lora_seed{seed} {s}")
+
+
+def lora_p(seed):
+    return f"{BASE} --mode lora_p --out runs/lora_p_seed{seed} --seed {seed}"
+
+
+WAVES = {
+    # name: (gpu, minutes, command)
+    "2": {
+        **{f"layer{L}": ("t4", 150, f"{PF} --name layer{L} --layers {L}") for L in (0, 3, 6, 9, 12, 15)},
+        "cold10": ("t4", 150, f"{PF} --name cold10 --s1-users 10"),
+        "cold100": ("t4", 150, f"{PF} --name cold100 --s1-users 100"),
+        "s2only_cp_e6": ("t4", 300, f"{PF} --name s2only_cp_e6 --fresh-rank 64 --s2-epochs 6"),
+        "base43_c_oppu": ("t4", 150, chain(43)),
+    },
+    "3": {
+        "base43_p": ("t4", 150, lora_p(43)),
+        "base44_c_oppu": ("t4", 150, chain(44)),
+        "base44_p": ("t4", 150, lora_p(44)),
+        "main_3b": ("t4", 480, f"{PF} --name main_3b --model meta-llama/Llama-3.2-3B --bs 4 --ga 4"),
+    },
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("wave", choices=sorted(WAVES)); ap.add_argument("--only", nargs="*"); ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    jobs = {k: v for k, v in WAVES[a.wave].items() if not a.only or k in a.only}
+    if a.only and set(a.only) - set(jobs):
+        sys.exit(f"unknown job(s): {sorted(set(a.only) - set(jobs))}; available: {sorted(WAVES[a.wave])}")
+    Path("logs").mkdir(exist_ok=True)
+    for name, (gpu, minutes, cmd) in jobs.items():
+        argv = [sys.executable, "-m", "modal", "run", "--detach", "modal_run.py", "--gpu", gpu, "--minutes", str(minutes), "--cmd", cmd]
+        print(f"[{name}] {gpu} {minutes} min\n    {cmd}")
+        if not a.dry_run:
+            subprocess.Popen(argv, stdout=open(f"logs/{name}.log", "w"), stderr=subprocess.STDOUT)
+    print(f"\n{len(jobs)} job(s) {'would be ' if a.dry_run else ''}started. " + ("" if a.dry_run else "Watch them on the Modal dashboard (Apps) and in logs/*.log."))
+
+
+if __name__ == "__main__":
+    main()

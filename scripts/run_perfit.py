@@ -60,6 +60,13 @@ def parse_args(argv=None):
         ap.error("--fresh-rank means 'no stage 1'; it cannot be combined with --s1-users, --stage1-from or --stage1-only")
     if a.stage1_from and a.s1_users:
         ap.error("--s1-users only matters when stage 1 is run; do not combine it with --stage1-from")
+    # Every path is made absolute NOW. The training and evaluation subprocesses run with cwd=third_party/PerFit, so a relative
+    # path such as `--out runs` used to point to the wrong place there (FileNotFoundError in evaluate()).
+    a.out = str(Path(a.out).resolve()); a.perfit_dir = str(Path(a.perfit_dir).resolve())
+    if a.results_dir:
+        a.results_dir = str(Path(a.results_dir).resolve())
+    if a.stage1_from:
+        a.stage1_from = str(Path(a.stage1_from).resolve())
     return a
 
 

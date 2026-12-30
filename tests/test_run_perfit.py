@@ -80,6 +80,12 @@ assert json.loads((tmp / "runs/cold/seed42/stage1/argv.json").read_text())[json.
 r = run("--name", "smoke", "--seed", "1", "--max-users", "2")
 assert "SMOKE RUN" in r.stdout and not (tmp / "runs/smoke/seed1/run_metrics.json").exists()
 
+# 7c) regression: RELATIVE --out / --results-dir (the Wave 1 bug: evaluate() ran in third_party/PerFit and could not find runs/...)
+r = subprocess.run([sys.executable, str(HERE / "scripts" / "run_perfit.py"), "--perfit-dir", str(fake), "--name", "rel", "--seed", "5",
+                    "--out", "runs_rel", "--results-dir", "res_rel"], capture_output=True, text=True, cwd=tmp)
+assert r.returncode == 0, r.stdout[-1200:] + r.stderr[-1200:]
+assert (tmp / "runs_rel/rel/seed5/run_metrics.json").exists() and (tmp / "res_rel/rel/seed5/predictions.json").exists()
+
 # 8) nonsense combinations are rejected
 assert run("--name", "x", "--seed", "1", "--fresh-rank", "32", "--s1-users", "10", ok=False).returncode != 0
 assert run("--name", "x", "--seed", "1", "--stage1-from", "a", "--s1-users", "10", ok=False).returncode != 0
