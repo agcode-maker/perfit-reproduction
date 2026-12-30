@@ -86,3 +86,30 @@
   - Uncentered rank-1 alone is a weak test of personalization because even an equal-length random prefix gets uncentered rank `1` at 80% energy (`83.3%` in its mean). Real history shifts `23.6×–35.4×` further along PC1 and has 32–43% lower centered ranks than equal-length random prefixes (`36` vs. `63` at 80% energy), though random prefixes are not a pure sampling-noise baseline so split-half and wrong-user-history controls are needed to isolate ~3.8-query sampling noise.
 - Next (post-mid-eval, trying Modal first if available or institute GPUs after Jan 3):
   - Implement and run LoRA-C, LoRA-P, and OPPU (to test C1) + Stage-2-only ablation, add wrong-user-history and split-half δ-vector controls, then run layer sweep, cold-start, `Llama-3.2-3B`, and `Llama-2-7B` / LaMP-2N δ-vector and multi-seed checks.
+
+
+  ---
+
+## 2026-12-30 — Modal setup, smoke tests, and Wave 1 predictions (pre-result)
+- Did:
+  - Set up Modal Starter (`akarshiitr2029`) with $30.00 monthly compute credits (billing cycle Dec 1–31, 2026; resets Jan 1) and usage limit set to $29; added `huggingface` dashboard secret (`HF_TOKEN`).
+  - Integrated `step10_final_push.zip` (`modal_run.py`, `docs/final_push_plan.md`, `scripts/run_perfit.py`, v4 `scripts/apply_patch.py`, updated `src/lora_baselines.py`, and test files), added `runs/` to `.gitignore`, applied v4 patch to local `third_party/PerFit`, and pushed repo commit `4307ae9` to `main` (upstream PerFit pinned at `a3fbd8b`).
+  - Local Windows CPU tests passed: `test_patch_resume.py`, `test_patch_modes.py`, and `test_lora_baselines.py` (`test_run_perfit.py` and `test_stage1_user_cap.py` skipped locally due to missing `evaluate` / `torch` on Windows Python 3.15).
+  - Diagnosed Smoke Test 2 crash (`ap-iBE15yzQgGjDaObJbXRpgv`): unpinned `peft==0.22.0` + `torch==2.16.0` conflicted with `transformers==4.45.1` (`AttributeError: module 'torch.distributed' has no attribute 'tensor'`). Pinned `torch==2.5.1`, `peft==0.13.2`, and `accelerate==1.0.1` in `modal_run.py`.
+  - Passed all Modal Tesla T4 smoke tests (`nvidia-smi` absent in slim image, so `peak_vram` logs `0 MiB`):
+    - Smoke 1 (`ap-nZdr2F3nUIgzEb4P04AoQU`, pre-pin, exit 0, 128 s): `/dev/nvidia0` visible, `HF_TOKEN=SET`, `test_run_perfit.py` passed (`0.827`), `test_stage1_user_cap.py` passed (`10 -> 44`, `100 -> 336` stage-1 rows).
+    - Smoke 2 (`ap-lcePBtmQJLMyaymk03aWzt`, pinned, exit 0, 124 s): `lora_c --dry-run` finished Stage 1 (`32` rows, `2.18 s` train / `11 s` total) and 2-user inference (`92` predictions in `115 s`).
+    - Smoke 3 (`ap-bL1vEFQRs1gZDb4zXHjfM6`, pinned, exit 0, 95 s): `run_perfit.py --name smoke --seed 1 --max-users 2 --s1-users 10` finished Stage 1 (`35 s`, `44` rows, `786,630` trainable params / `0.0637%`) and Stage 2 (`55 s`, 2 users with `71` and `84` samples).
+    - OPPU dry-run (`ap-lTxe9a2W27rX8PcrODKeDA`, pinned, exit 0, 107 s): loaded `runs/smoke_stage1`, ran `merge_and_unload()` + per-user `fp16` LoRA (`3.67 s` and `4.16 s` train), and saved `92` predictions in `99 s`.
+- Predictions before Wave 1 results (seed 42, `meta-llama/Llama-3.2-1B`, LaMP-2M, Modal T4 FP16):
+  - **C1 — `lora_c_seed42` vs. PerFit:** Expect LoRA-C to land around ~`0.39–0.44` accuracy, close to our Stage-1-only 1B results (seed 42 `0.3934 / 0.3595`; 3-seed mean `0.425 ± 0.028 / 0.359 ± 0.018`), because a collective-only LoRA adapter has no user-specific adaptation at test time.
+  - **C1 — `oppu_seed42` vs. PerFit:** Expect OPPU to be the closest baseline (likely low-to-mid `0.50s` accuracy) since it also uses collective Stage-1 warmup followed by per-user adaptation. PerFit probably edges it out, though the gap may be close relative to user-level bootstrap uncertainty depending on how much full LoRA overfits ~70–85 training examples per user.
+  - **C1 — `lora_p_seed42` vs. PerFit:** Expect LoRA-P to trail sharply (probably ~`0.1–0.2` accuracy, with a higher invalid-output rate) because personalizing the 1B base model from scratch with no collective task warmup leaves output formatting fragile—similar to `zero_shot_seed42` (`0.000`, invalid `1.000`).
+  - **PerFit regression (`main`, seed 42):** Expect to land within about ±`0.01–0.02` of the existing seed-42 result (`0.581` Acc / `0.470` F1; `seed42_bs8` was `0.5845 / 0.4816`, paper Table 13 target `0.563 / 0.448`), allowing for minor variation from pinned `torch==2.5.1` / `peft==0.13.2` / `accelerate==1.0.1` and Modal T4 kernels. Will verify with paired bootstrap CIs (`src/eval_harness.py`), not point estimates.
+  - **Stage-2-only (`s2only_cp` rank 64 vs. `s2only_p` rank 32):** Expect both to fall slightly below full PerFit (maybe low-to-mid `0.50s` accuracy) since Stage-1-only already lifted base 1B to `0.425` mean accuracy while Stage-2 added `+0.1788` Acc / `+0.1031` F1 on seed 42. Rank 64 matches full PerFit's combined `32+32` capacity so it probably edges out rank 32, unless extra rank overfits small per-user histories.
+- Blocked / unsure:
+  - `lora_p` has not run on GPU yet (shares the verified LoRA loop); check `user 1/100` to `user 2/100` timing ~15 min after launch and stop if >3 min/user.
+  - Still need exact final-evaluation date and remaining Colab Pro compute units confirmed.
+  - Re-run `python scripts/apply_patch.py third_party/PerFit` on the Colab/Drive copy before running any Colab jobs (e.g., δ controls).
+- Next:
+  - Commit and push `modal_run.py` + `docs/log.md` to `main`, then launch all four detached Wave 1 jobs on Modal (`lora_c` + `oppu`, `lora_p`, `main` regression, `s2only_cp` + `s2only_p`) and monitor Modal Usage after ~30 min.
