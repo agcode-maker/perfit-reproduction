@@ -70,6 +70,23 @@ WAVES["6"] = {   # C1 at the paper's backbone; effective batch stays 16. LoRA-P 
 }
 
 
+def c7(seed):
+    return (f"{B7} --mode lora_c --out runs/lora_c_7b_seed{seed} --stage1-adapter runs/stage1_lora_7b_seed{seed} --seed {seed} && "
+            f"{B7} --mode oppu --out runs/oppu_7b_seed{seed} --stage1-adapter runs/stage1_lora_7b_seed{seed} --seed {seed}")
+
+
+WAVES["7"] = {   # about $1.1 each (wave 6 took 27 min and $1.14), so both fit in the last December credit
+    "base7b_43": ("a100", 80, c7(43)),
+    "base7b_44": ("a100", 80, c7(44)),
+}
+P7 = ("python scripts/run_perfit.py --seed {s} --out runs --results-dir runs/results_perfit --name main_7b --model meta-llama/Llama-2-7b-hf "
+      "--layers \"14;15\" --rank 32 --user-rank 4 --s2-epochs 4 --bs 4 --ga 4")
+WAVES["8"] = {   # about $3.9 each (wave 5 took 93 min). Run after the January credit arrives
+    "main_7b_s43": ("a100", 150, P7.format(s=43)),
+    "main_7b_s44": ("a100", 150, P7.format(s=44)),
+}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("wave", choices=sorted(WAVES)); ap.add_argument("--only", nargs="*"); ap.add_argument("--dry-run", action="store_true")
