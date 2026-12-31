@@ -232,3 +232,17 @@
   - Expect `Llama-2-7b-hf` to fit comfortably in A100-40GB at `--bs 4 --ga 4` (`smoke7b` peaked at `15.6 GiB` at `--bs 2`).
   - Expect Stage 1 to take ~`25–30 min` and Stage 2 ~`1.5–2 hr` (~`55–70 s/user`, ~$5.5–7 estimated, extrapolated from 3 users); if the 200-min cap hits before user 100, Stage 1 and `predictions.partial.jsonl` persist on `perfit-vol` and re-running the same command on the Jan 1 credit resumes cleanly.
   - Will compare the single-seed 7B score against Paper Table 2's 7B row accounting for ~±8 pts of user-sampling 95% CI uncertainty.
+
+
+  ---
+
+## 2026-12-31 (Wave 5 complete) — 7B anchor (`main_7b`, seed 42) reproduces Table 2
+- **`main_7b` (`meta-llama/Llama-2-7b-hf`, seed 42, upstream Movie Tagging preset `14;15`, ranks `32/4`, 3 S1 / 4 S2 epochs, `--bs 4 --ga 4`, Modal A100-40GB, `ap-gXwOL6yok30IpEPkLYTj63`, repo commit `184ba5b`):**
+  - **Runtime & VRAM:** Stage 1 `624 s` (`10.4 min`, `17,569 MiB` peak VRAM); Stage 2 `4,914 s` (`81.9 min`, `~49.1 s/user`, `17,241 MiB` peak VRAM); total `5,554 s` (`92.6 min`, `exit code 0`).
+  - **Cost:** `$3.85` spent (`$9.02 -> $5.17` remaining on December credit; `$24.83 / $29.00` total December spend; `0` active apps).
+  - **Evaluation (`3,302` queries, `100` users, `B=2000` user-level bootstrap):**
+    - Accuracy **`0.6302`** (`95% CI 0.5587–0.6930`) vs. Paper Table 2 **`0.630`** (`+0.0002`, paper inside 95% CI).
+    - Macro-F1 **`0.5278`** (`95% CI 0.4890–0.5542`) vs. Paper Table 2 **`0.518`** (`+0.0098`, paper inside 95% CI).
+    - Invalid-output rate **`0.0018`** (`6 / 3,302` queries—lowest PerFit invalid rate across 1B, 3B, and 7B).
+  - **Verdict:** C2 passes on the paper's own 7B backbone (single seed, ~±6–7 pts user-sampling 95% CI uncertainty).
+- **Next (Jan 1 credit reset):** Run the `bf16` precision check on Colab, then freeze experiments by Jan 4 and begin writing the final report.
