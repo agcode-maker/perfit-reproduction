@@ -245,4 +245,18 @@
     - Macro-F1 **`0.5278`** (`95% CI 0.4890–0.5542`) vs. Paper Table 2 **`0.518`** (`+0.0098`, paper inside 95% CI).
     - Invalid-output rate **`0.0018`** (`6 / 3,302` queries—lowest PerFit invalid rate across 1B, 3B, and 7B).
   - **Verdict:** C2 passes on the paper's own 7B backbone (single seed, ~±6–7 pts user-sampling 95% CI uncertainty).
-- **Next (Jan 1 credit reset):** Run the `bf16` precision check on Colab, then freeze experiments by Jan 4 and begin writing the final report.
+
+---
+
+## 2026-12-31 (Wave 6 complete) — 7B C1 baselines (`lora_c_7b_seed42` & `oppu_7b_seed42`)
+- **`base7b_c_oppu` (`meta-llama/Llama-2-7b-hf`, seed 42, `--micro-batch 2 --grad-accum 8 --gen-batch 4`, Modal A100-40GB, `ap-wF6sGTCCFvCW50FzannuEN`, 110-min cap):**
+  - Completed cleanly in `1,646 s` (`27.4 min`, `exit code 0`) for `$1.14` (`$5.17 -> $4.03` remaining on December credit; `$25.97 / $29.00` total December spend; `0` active apps).
+  - LoRA-P was intentionally skipped at 7B (identical `80.5%` invalid-output failure at 1B and 3B).
+- **Evaluation (`3,302` queries, `100` users, `B=2000` user-level bootstrap):**
+  - **`lora_c_7b_seed42`:** Acc **`0.4715`** (`0.4180–0.5327`), F1 **`0.4214`** (`0.3739–0.4674`), invalid `0.0009`.
+  - **`oppu_7b_seed42`:** Acc **`0.6114`** (`0.5371–0.6790`), F1 **`0.5025`** (`0.4666–0.5252`), invalid `0.0009`.
+- **Paired comparisons vs. `main_7b` (`0.6302 / 0.5278`):**
+  - `main_7b − oppu_7b_seed42`: Acc **`+0.0188`** `[+0.0025, +0.0376]`, F1 **`+0.0253`** `[+0.0043, +0.0453]` (both 95% CIs exclude 0).
+  - `main_7b − lora_c_7b_seed42`: Acc **`+0.1587`** `[+0.0405, +0.2684]`, F1 **`+0.1063`** `[+0.0477, +0.1472]` (both 95% CIs exclude 0).
+- **Verdict:** C1 holds at 7B on seed 42 (single-seed comparison).
+- **Next:** Run the Colab `bf16` check, then freeze experiments by Jan 4 and begin writing the final report.

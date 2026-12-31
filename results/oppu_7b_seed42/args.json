@@ -1,0 +1,19 @@
+{
+  "mode": "oppu",
+  "task": "movie_tagging",
+  "model": "meta-llama/Llama-2-7b-hf",
+  "perfit_dir": "third_party/PerFit",
+  "out": "runs/oppu_7b_seed42",
+  "stage1_adapter": "runs/stage1_lora_7b_seed42",
+  "seed": 42,
+  "micro_batch": 2,
+  "grad_accum": 8,
+  "stage1_epochs": 3,
+  "personal_epochs": 2,
+  "stage1_targets": "q_proj,k_proj,v_proj",
+  "personal_targets": "q_proj,v_proj",
+  "cutoff_len": 2048,
+  "limit_users": null,
+  "gen_batch": 4,
+  "dry_run": false
+}
