@@ -134,19 +134,21 @@
   - **Cold start (`cold100` vs. `cold10` vs. full PerFit):** Expect `cold100` (100 of 829 Stage-1 users, ~336 rows) to come within a few percentage points of full PerFit (`~0.54–0.57` Acc) because ~336 examples should be enough to lock in the 15-tag output format and general task structure, while `cold10` (~44 rows) will trail significantly due to weaker format warmup.
   - **6-epoch Stage-2-only (`s2only_cp_e6`):** Expect 6 epochs (3× more gradient steps per user) to sharply cut the `25.2%` invalid-output rate—especially on the smallest-profile users—and lift accuracy into the mid-`0.40s` to low-`0.50s`, though probably still slightly below full PerFit if small-history users overfit their own label distribution.
 
-  ---
+
+
+---
 
 ## 2026-12-31 (later) — Wave 2 & Wave 3 complete (14/14 scored)
 - All 14 Wave 2 + Wave 3 jobs completed cleanly on Modal (`3,302` queries / `100` users each) and scored via `src/eval_harness.py` (`B=2000` user-level bootstrap).
-- Resumption notes:
-  - `layer15` and `main_3b` were interrupted mid-Stage-2 at `05:52 IST` (`RemoteError` cancellation signal; billing fine at `$8.73 / $25` limit, `$21.27` credits left) and resumed cleanly from `predictions.partial.jsonl` (`layer15` from user 38 on T4, `ap-xGhLje31IQwm4HwdydnqqG`, finished `07:57 IST`; `main_3b` briefly stopped again at user 16, then resumed on A100-40GB, `ap-w4ZqHsf2zmWUrrfx8I9lJ6`, finished `07:13 IST`, same `--bs 4 --ga 4`, FP16 base).
-  - `lora_p` seed sanity check: exact string agreement `1628/3302` (`49.3%`, seed 42 vs. 43) and `1653/3302` (`50.1%`, seed 43 vs. 44); identical accuracy (`0.1575`) and invalid rate (`0.8050`) across all 3 seeds reflect the same large-profile users remaining valid while ~80.5% of queries fail format.
+- Resumption & deviation notes:
+  - `layer15` and `main_3b` were interrupted mid-Stage-2 at `05:52 IST` (`RemoteError` cancellation signal; billing fine at `$8.73 / $25` limit at interruption time, `$21.27` credits left before resuming) and resumed cleanly from `predictions.partial.jsonl` (`layer15` resumed T4 → T4 from user 38, `ap-xGhLje31IQwm4HwdydnqqG`, finished `07:57 IST`; `main_3b` briefly stopped again at user 16, then resumed on A100-40GB, `ap-w4ZqHsf2zmWUrrfx8I9lJ6`, finished `07:13 IST`, same `--bs 4 --ga 4`, FP16 base). **Deviation:** `main_3b` switched GPUs mid-run (T4 → A100-40GB); `fp16` numerics differ slightly between GPU architectures (unlikely to affect a ~6-point margin, recorded as a deviation).
+  - `lora_p` seed sanity check: exact string agreement `1628/3302` (`49.3%`, seed 42 vs. 43) and `1653/3302` (`50.1%`, seed 43 vs. 44); identical accuracy (`0.1575`) and invalid rate (`0.8050`) across all 3 seeds likely reflect the same large-profile users remaining valid while ~80.5% of queries fail format.
 - **C1 3-seed baselines (`meta-llama/Llama-3.2-1B`, LaMP-2M, seeds 42–44, Modal T4 FP16):**
   - **PerFit (`effbs16`, Colab reference 3-seed mean ± SD):** Acc `0.571 ± 0.011`, F1 `0.451 ± 0.029`, invalid `0.0026` (seed 42 Modal regression: `0.5784 / 0.4692`, invalid `0.0030`).
   - **OPPU:** seed 42 `0.5497 / 0.4303`, seed 43 `0.5557 / 0.4361`, seed 44 `0.5566 / 0.4369` → mean ± SD **`0.554 ± 0.004` / `0.434 ± 0.004`**, invalid `0.0006`.
   - **LoRA-C:** seed 42 `0.3967 / 0.3503`, seed 43 `0.3985 / 0.3476`, seed 44 `0.4025 / 0.3534` → mean ± SD **`0.399 ± 0.003` / `0.350 ± 0.003`**, invalid `0.0006`.
   - **LoRA-P:** seed 42 `0.1575 / 0.0508`, seed 43 `0.1575 / 0.0515`, seed 44 `0.1575 / 0.0515` → mean ± SD **`0.158 ± 0.000` / `0.051 ± 0.000`**, invalid `0.8050`.
-  - **Paired PerFit − OPPU:** seed 42 Acc `+0.0288 [+0.0060, +0.0553]`, F1 `+0.0389 [+0.0081, +0.0678]`; seed 43 Acc `+0.0039 [-0.0172, +0.0301]`, F1 `-0.0191 [-0.0524, +0.0140]`; seed 44 Acc `+0.0154 [-0.0058, +0.0423]`, F1 `+0.0282 [-0.0016, +0.0587]`.
+  - **Paired PerFit − OPPU:** seed 42 (vs. Modal `main_seed42`) Acc `+0.0288 [+0.0060, +0.0553]`, F1 `+0.0389 [+0.0081, +0.0678]`; seed 43 (vs. Colab `effbs16`) Acc `+0.0039 [-0.0172, +0.0301]`, F1 `-0.0191 [-0.0524, +0.0140]`; seed 44 (vs. Colab `effbs16`) Acc `+0.0154 [-0.0058, +0.0423]`, F1 `+0.0282 [-0.0016, +0.0587]`.
 - **Single-layer sweep (`Llama-3.2-1B`, seed 42, Modal T4 FP16):**
   - `layer0`: Acc `0.5460` (`0.4674–0.6184`), F1 `0.4021` (`0.3656–0.4254`), invalid `0.0051`
   - `layer3`: Acc `0.5899` (`0.5145–0.6555`), F1 `0.4726` (`0.4333–0.4974`), invalid `0.0024` (`layer3 − main`: Acc `+0.0115 [-0.0041, +0.0295]`, F1 `+0.0034 [-0.0186, +0.0252]`)
@@ -158,9 +160,25 @@
   - `cold10` (10 S1 users / 44 rows): Acc `0.4718` (`0.3658–0.5698`), F1 `0.3264` (`0.2810–0.3517`), invalid `0.0424`
   - `cold100` (100 S1 users / 336 rows): Acc `0.5194` (`0.4278–0.6029`), F1 `0.4071` (`0.3621–0.4332`), invalid `0.0112` (`main − cold100`: Acc `+0.0591 [+0.0423, +0.0793]`, F1 `+0.0622 [+0.0426, +0.0850]`)
   - `s2only_cp_e6` (rank 64, 6 epochs, 0 S1 users): Acc `0.4794` (`0.3718–0.5804`), F1 `0.3436` (`0.2978–0.3668`), invalid `0.0182` (`main − s2only_cp_e6`: Acc `+0.0990 [+0.0661, +0.1404]`, F1 `+0.1256 [+0.0964, +0.1602]`)
-- **3B scaling check (`main_3b`, `meta-llama/Llama-3.2-3B`, seed 42, LaMP-2M, `--bs 4 --ga 4`):**
+- **3B scaling check (`main_3b`, `meta-llama/Llama-3.2-3B`, seed 42, LaMP-2M, `--bs 4 --ga 4`, T4 → A100-40GB resume deviation):**
   - Acc `0.6405` (`0.5754–0.6987`), F1 `0.5370` (`0.5021–0.5602`), invalid `0.0030` (`main_3b − 1B main_seed42`: Acc `+0.0621 [+0.0417, +0.0860]`, F1 `+0.0677 [+0.0515, +0.0874]`).
 - **Pre-result prediction review:**
-  - `layer15` collapse: confirmed (`0.0000`, `100%` invalid), with an unexpected early-mid single-layer peak (`layer3`/`layer6` statistically match 3-layer `7;9;11` at 1/3 params).
-  - `s2only_cp_e6`: format-collapse hypothesis confirmed (`25.2% -> 1.82%` invalid, `+10.1` pts Acc), yet full PerFit still leads by `+9.9` pts Acc / `+12.6` pts F1.
-  - `cold100`: lower than predicted (`0.54–0.57` predicted vs. `0.5194` actual). Combined with `s2only_cp_e6`, shows Stage 1 provides both format warmup (solved by 10–100 S1 users or 6 S2 epochs) and ~6–10 pts Acc of collective generalization that per-user training cannot recover alone.
+  - `layer15` collapse: confirmed (`0.0000`, `100%` invalid), with an unexpected early-mid single-layer peak (`layer3`/`layer6` show no detectable difference from 3-layer `7;9;11` at 1/3 params, single seed).
+  - `s2only_cp_e6`: format-collapse hypothesis supported (`25.2% -> 1.82%` invalid, `+10.1` pts Acc), yet full PerFit still leads by `+9.9` pts Acc / `+12.6` pts F1.
+  - `cold100`: lower than predicted (`0.54–0.57` predicted vs. `0.5194` actual). Combined with `s2only_cp_e6`, this supports (single seed, single configuration)—rather than proves—that Stage 1 provides both format warmup (addressed by 10–100 S1 users or 6 S2 epochs) and ~6–10 pts Acc of collective generalization that per-user training does not recover alone.
+
+---
+
+## 2026-12-31 (Wave 4 prep) — δ-vector controls integrated & pre-result predictions
+- Integrated `step12.zip` (`modal_run.py`, `scripts/launch_wave.py`, `src/delta_analysis.py`, `src/delta_extract.py`, `tests/test_delta_controls.py`).
+- Verified `modal_run.py` preserves `gpu="A100-40GB"` and package pins (`torch==2.5.1`, `peft==0.13.2`, `accelerate==1.0.1`) while adding `memory=32768` for `delta7b`; verified `python scripts/launch_wave.py 4 --dry-run` matches all 7 priority-ordered jobs (no full 7B PerFit run).
+- Local Windows CPU tests (`Python 3.15`, no `torch`): `tests/test_delta_analysis.py` and `tests/test_delta_extract.py` passed; the NumPy/CPU portion of `tests/test_delta_controls.py` passed (`signal top1 1.00`, `noise 0.017`, `chance 0.008`, `true/true 1.0`, `rand/rand 0.017`, `true/wrong 0.0`, `wrong-user records OK`); full `test_delta_controls.py` (including `torch` section) will be verified on Modal immediately after pushing.
+- Applied wording caveats in `README.md` and `docs/log.md`: `L3`/`L6` vs. `7;9;11` framed as "no detectable difference, single seed"; `main_3b` T4 → A100-40GB resume noted as an `fp16` GPU-change deviation; Stage-1 two-role finding framed as "supported (single seed, single configuration), not proven."
+- **Predictions before Wave 4 results:**
+  - **δ-vector split-half & wrong-user controls (`delta1b_ctrl`, 1B L8):**
+    - `true/true`: Expect user identification well above chance (`1/n`), indicating the centered δ-vector subspace (`r@0.8 = 36`) carries real user-consistent signal rather than pure 3.8-query sampling noise, though well below `1.00` given small per-user query counts.
+    - `rand/rand`: Expect to sit right near chance (`~1/n`), confirming equal-length random prefixes carry no user-identifiable signal.
+    - `true/wrong`: Expect to drop sharply below `true/true` toward chance if the centered signal is driven by the user's retrieved history; if `true/wrong` stays materially above chance, it would indicate a substantial part of the "user-specific" shift comes from user-correlated query content rather than history.
+  - **`delta7b` (`Llama-2-7B`, L16, Paper Table 5 target `1/1/3/12`):** Expect uncentered ranks closely matching Table 5 (`~1/1/3–4/12–16`) with a high mean-energy share (`~0.85+`), and centered ranks in the tens (similar to 1B) with `true/true >> rand/rand`.
+  - **`base3b_c_oppu` and `base3b_p` (3B baselines vs. 3B PerFit `0.6405 / 0.5370`):** Expect the same ordering as 1B (`PerFit ≈ OPPU > LoRA-C >> LoRA-P`), with 3B lifting OPPU into the low `0.60s` (likely within ~1–3 pts of 3B PerFit), LoRA-C into the mid-`0.40s`, and LoRA-P still trailing heavily on invalid outputs though higher than 1B's `0.158`.
+  - **`main_3b_s43` / `main_3b_s44`:** Expect both seeds to land within ~±`0.015–0.025` of seed 42 (`0.6405 / 0.5370`), running purely
