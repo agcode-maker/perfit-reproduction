@@ -58,6 +58,11 @@ WAVES["4"] = {   # priority order: a failure or a full budget should cost you th
     "main_3b_s44": ("a100", 300, f"{PF.replace('--seed 42', '--seed 44')} --name main_3b --model meta-llama/Llama-3.2-3B --bs 4 --ga 4"),
 }
 
+WAVES["5"] = {   # the 7B anchor with the UPSTREAM preset for Movie Tagging (third_party/PerFit/run.sh): layers 14;15, ranks 32/4, 4 stage-2 epochs
+    "main_7b": ("a100", 200, "python scripts/run_perfit.py --seed 42 --out runs --results-dir runs/results_perfit --name main_7b "
+                             "--model meta-llama/Llama-2-7b-hf --layers \"14;15\" --rank 32 --user-rank 4 --s2-epochs 4 --bs 4 --ga 4"),
+}
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -188,13 +188,13 @@
 
 ## 2026-12-31 (Wave 4 complete) — δ-vector controls, 7B Table 5 + smoke test, and 3B C1 + 3-seed PerFit (7/7 scored)
 - All 7 Wave 4 jobs completed cleanly on Modal (`exit code 0` each; total Wave 4 spend `$9.35`, `$9.02` December credits left unspent, `0` active containers). Verified `tests/test_delta_controls.py` end-to-end on Modal T4 (`ap-TcnqKBfHFxN1J3NUDiAKpo`, `ALL DELTA CONTROL TESTS PASSED`, exit 0 in `8 s`) before launch.
-- **δ-vector split-half & wrong-user controls (`LaMP-2M`, `k=1`, 829 S1 users, `n=287` split-half users, chance `0.003`):**
+- **δ-vector split-half & wrong-user controls (`LaMP-2M`, `k=1`, 829 S1 users, `n=287` split-half users, chance `1/287 = 0.0035`):**
   - **`delta1b_ctrl` (`meta-llama/Llama-3.2-1B`, L8, T4, `355 s`):**
     - Mean-energy `0.855`; uncentered ranks `1 / 1 / 4 / 16`; centered ranks `36 / 53 / 83 / 149` (matches prior 1B run).
-    - Split-half top-1: `true/true` **`0.167`** (`se 0.022`, `same-cos +0.337`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.027`); `true/wrong` **`0.000`** (`se 0.000`, `-0.004`); `wrong/wrong` **`0.003`** (`se 0.003`, `+0.004`).
+    - Split-half top-1: `true/true` **`0.167`** (`~48×` chance, `se 0.022`, `same-cos +0.337`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.027`); `true/wrong` **`0.000`** (`se 0.000`, `-0.004`); `wrong/wrong` **`0.003`** (`se 0.003`, `+0.004`).
   - **`delta7b` (`meta-llama/Llama-2-7b-hf`, L16, A100-40GB, `527 s`):**
-    - Mean-energy `0.865`; uncentered ranks **`1 / 1 / 3 / 14`** (Paper Table 5: `1 / 1 / 3 / 12`); centered ranks **`41 / 65 / 110 / 209`**.
-    - Split-half top-1: `true/true` **`0.195`** (`se 0.023`, `same-cos +0.375`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.039`); `true/wrong` **`0.000`** (`se 0.000`, `+0.020`); `wrong/wrong` **`0.007`** (`se 0.005`, `+0.016`).
+    - Mean-energy `0.865`; uncentered ranks **`1 / 1 / 3 / 14`** (Paper Table 5 reproduced, with the 95% rank 2 above the paper's `12`); centered ranks **`41 / 65 / 110 / 209`**.
+    - Split-half top-1: `true/true` **`0.195`** (`~56×` chance, `se 0.023`, `same-cos +0.375`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.039`); `true/wrong` **`0.000`** (`se 0.000`, `+0.020`); `wrong/wrong` **`0.007`** (`se 0.005`, `+0.016`).
 - **3B PerFit 3-seed & seed-42 C1 baselines (`meta-llama/Llama-3.2-3B`, LaMP-2M, A100-40GB, `3,302` queries / `100` users):**
   - **PerFit (`main_3b`, `--bs 4 --ga 4`):**
     - Seed 42 *(T4 → A100 deviation)*: Acc `0.6405` (`0.5754–0.6987`), F1 `0.5370` (`0.5021–0.5602`), inv `0.0030`
@@ -209,8 +209,26 @@
 - **7B smoke test (`smoke7b`, `meta-llama/Llama-2-7b-hf`, `--layers "14;18;22" --bs 2 --ga 8 --max-users 3 --s1-users 10`, A100-40GB):**
   - Stage 1 (`10` S1 users / `44` rows): `231 s` total (`train_runtime 19.55 s`, `6.75 samples/s`), `peak_vram = 15,589 MiB`.
   - Stage 2 (`3` test users): `247 s` total (~`82 s/user` end-to-end incl. load; per-user `train_runtime` `15.61 s`, `18.22 s`, `11.03 s`), `peak_vram = 15,469 MiB`.
-  - Total runtime `480 s`; fits comfortably in 40 GB VRAM (~15.2 GiB). Held off launching full 7B PerFit until Jan 1 credit reset per plan.
+  - Total runtime `480 s`; fits comfortably in 40 GB VRAM (~15.2 GiB).
 - **Pre-result prediction review:**
-  - `delta1b_ctrl` & `delta7b`: All three control predictions confirmed—`true/true` (`0.167` at 1B, `0.195` at 7B) sits ~50–56× above chance (`0.003`), `rand/rand` sits at chance (`0.007`), and `true/wrong` drops to **`0.000`** on both models, showing the centered user-specific signal comes from retrieved history rather than user-correlated query content. 7B uncentered ranks (`1/1/3/14`) closely match Paper Table 5 (`1/1/3/12`).
-  - `base3b_*`: Ordering confirmed (`PerFit > OPPU > LoRA-C >> LoRA-P`); 3B PerFit beats 3B OPPU by `+4.3` Acc / `+4.5` F1 (wider than the predicted `1–3` pts on seed 42), while `lora_p_3b` barely improved over 1B (`0.1638` vs. `0.1575`, `80.47%` invalid).
+  - `delta1b_ctrl` & `delta7b`: All three control predictions confirmed—`true/true` (`0.167` ≈ `48×` chance at 1B, `0.195` ≈ `56×` chance at 7B vs. `1/287 = 0.0035`) sits far above the `rand/rand` floor (`0.007`), and `true/wrong` drops to **`0.000`** on both models, showing the centered user-specific shift depends on which history was retrieved rather than query content. 7B uncentered ranks reproduced (`1/1/3/14`), with the 95% rank 2 above Paper Table 5's `12`.
+  - `base3b_*`: Ordering confirmed (`PerFit > OPPU > LoRA-C >> LoRA-P`); 3B PerFit beats 3B OPPU by `+4.3` Acc / `+4.5` F1 (wider than the predicted `1–3` pts on seed 42), while `lora_p_3b` fails to improve from 1B to 3B (`0.158 -> 0.164`, invalid `80.5% -> 80.5%`).
   - `main_3b_s43` / `s44`: Landed tighter than predicted (`±0.003` Acc / `±0.004` F1 SD) with no detectable offset from seed 42's T4 → A100 split.
+
+---
+
+## 2026-12-31 (Wave 5 prep) — Wave 4 caveats recorded & 7B anchor launch (`main_7b`)
+- **Wave 4 reporting caveats recorded:**
+  - **7B Table 5 δ-vector SVD (`1/1/3/14`, mean-energy `0.865`):** State as "reproduced, with the 95% rank 2 above the paper's 12" (not an exact match).
+  - **δ-vector split-half & wrong-user controls (`n=287`, chance `1/287 = 0.0035`; `true/true` `0.167` ≈ `48×` at 1B, `0.195` ≈ `56×` at 7B; `rand/rand` `0.007`; `true/wrong` `0.000`):**
+    1. Split-half uses only the `287` users with `>= 4` queries, leaving `2–3` queries per half, so true reliability is underestimated.
+    2. `true/wrong = 0.000` shows a user's centered δ depends on which history was retrieved rather than query content, **but that alone does not show it encodes user preferences** (do not claim preference encoding).
+    3. Single-seed, single-task result (`LaMP-2M`).
+  - **3B C1 & LoRA-P:** 3B PerFit (`0.644 ± 0.003` over 3 seeds) beats 3B OPPU (`0.598`, paired `+4.3 [+2.2, +7.0]`), making C1 clear at 3B, though OPPU's own seed variance at 3B is still single-seed (`seed 42`). LoRA-P does not improve from 1B to 3B (`invalid rate 80.5% -> 80.5%`), showing its failure is about training from a tiny history rather than model size.
+- **Wave 5 setup (`main_7b`, seed 42, Modal A100-40GB, 200-min cap ≈ `$7.3` max from `$9.02` remaining December credit):**
+  - Updated `scripts/launch_wave.py` with `WAVES["5"]` using the upstream Movie Tagging preset from `third_party/PerFit/run.sh`: `meta-llama/Llama-2-7b-hf`, `--layers "14;15"`, `--rank 32`, `--user-rank 4`, 3 Stage-1 epochs / 4 Stage-2 epochs, `--bs 4 --ga 4` (effective batch 16).
+  - Intentionally differs from our 1B/3B setup (`7;9;11`, ranks `32/32`, 2 S2 epochs) so the 7B anchor tests C2 under the paper's own settings.
+- **Prediction before Wave 5 result (`main_7b`, seed 42):**
+  - Expect `Llama-2-7b-hf` to fit comfortably in A100-40GB at `--bs 4 --ga 4` (`smoke7b` peaked at `15.6 GiB` at `--bs 2`).
+  - Expect Stage 1 to take ~`25–30 min` and Stage 2 ~`1.5–2 hr` (~`55–70 s/user`, ~$5.5–7 estimated, extrapolated from 3 users); if the 200-min cap hits before user 100, Stage 1 and `predictions.partial.jsonl` persist on `perfit-vol` and re-running the same command on the Jan 1 credit resumes cleanly.
+  - Will compare the single-seed 7B score against Paper Table 2's 7B row accounting for ~±8 pts of user-sampling 95% CI uncertainty.
