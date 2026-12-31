@@ -63,6 +63,12 @@ WAVES["5"] = {   # the 7B anchor with the UPSTREAM preset for Movie Tagging (thi
                              "--model meta-llama/Llama-2-7b-hf --layers \"14;15\" --rank 32 --user-rank 4 --s2-epochs 4 --bs 4 --ga 4"),
 }
 
+B7 = "PYTHONPATH=. python -m src.lora_baselines --model meta-llama/Llama-2-7b-hf --micro-batch 2 --grad-accum 8 --gen-batch 4"
+WAVES["6"] = {   # C1 at the paper's backbone; effective batch stays 16. LoRA-P is skipped on purpose (80% invalid at 1B and 3B, about 2 h at 7B)
+    "base7b_c_oppu": ("a100", 110, f"{B7} --mode lora_c --out runs/lora_c_7b_seed42 --stage1-adapter runs/stage1_lora_7b_seed42 --seed 42 && "
+                                   f"{B7} --mode oppu --out runs/oppu_7b_seed42 --stage1-adapter runs/stage1_lora_7b_seed42 --seed 42"),
+}
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
