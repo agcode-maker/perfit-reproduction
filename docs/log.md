@@ -133,3 +133,34 @@
   - **Layer 15 collapse (`layer15` vs. `layer0..12`):** Expect `layer15` (final transformer block of 16) to degrade noticeably compared to mid-layers (`layer6`/`layer9`)—likely collapsing or dropping sharply just like layer 31/32 in the paper's Table 11, consistent with our δ-vector layer sweep showing mean-energy fraction falling from `0.95` at L2 to `0.63` at L15 and uncentered rank rising at L11–15.
   - **Cold start (`cold100` vs. `cold10` vs. full PerFit):** Expect `cold100` (100 of 829 Stage-1 users, ~336 rows) to come within a few percentage points of full PerFit (`~0.54–0.57` Acc) because ~336 examples should be enough to lock in the 15-tag output format and general task structure, while `cold10` (~44 rows) will trail significantly due to weaker format warmup.
   - **6-epoch Stage-2-only (`s2only_cp_e6`):** Expect 6 epochs (3× more gradient steps per user) to sharply cut the `25.2%` invalid-output rate—especially on the smallest-profile users—and lift accuracy into the mid-`0.40s` to low-`0.50s`, though probably still slightly below full PerFit if small-history users overfit their own label distribution.
+
+  ---
+
+## 2026-12-31 (later) — Wave 2 & Wave 3 complete (14/14 scored)
+- All 14 Wave 2 + Wave 3 jobs completed cleanly on Modal (`3,302` queries / `100` users each) and scored via `src/eval_harness.py` (`B=2000` user-level bootstrap).
+- Resumption notes:
+  - `layer15` and `main_3b` were interrupted mid-Stage-2 at `05:52 IST` (`RemoteError` cancellation signal; billing fine at `$8.73 / $25` limit, `$21.27` credits left) and resumed cleanly from `predictions.partial.jsonl` (`layer15` from user 38 on T4, `ap-xGhLje31IQwm4HwdydnqqG`, finished `07:57 IST`; `main_3b` briefly stopped again at user 16, then resumed on A100-40GB, `ap-w4ZqHsf2zmWUrrfx8I9lJ6`, finished `07:13 IST`, same `--bs 4 --ga 4`, FP16 base).
+  - `lora_p` seed sanity check: exact string agreement `1628/3302` (`49.3%`, seed 42 vs. 43) and `1653/3302` (`50.1%`, seed 43 vs. 44); identical accuracy (`0.1575`) and invalid rate (`0.8050`) across all 3 seeds reflect the same large-profile users remaining valid while ~80.5% of queries fail format.
+- **C1 3-seed baselines (`meta-llama/Llama-3.2-1B`, LaMP-2M, seeds 42–44, Modal T4 FP16):**
+  - **PerFit (`effbs16`, Colab reference 3-seed mean ± SD):** Acc `0.571 ± 0.011`, F1 `0.451 ± 0.029`, invalid `0.0026` (seed 42 Modal regression: `0.5784 / 0.4692`, invalid `0.0030`).
+  - **OPPU:** seed 42 `0.5497 / 0.4303`, seed 43 `0.5557 / 0.4361`, seed 44 `0.5566 / 0.4369` → mean ± SD **`0.554 ± 0.004` / `0.434 ± 0.004`**, invalid `0.0006`.
+  - **LoRA-C:** seed 42 `0.3967 / 0.3503`, seed 43 `0.3985 / 0.3476`, seed 44 `0.4025 / 0.3534` → mean ± SD **`0.399 ± 0.003` / `0.350 ± 0.003`**, invalid `0.0006`.
+  - **LoRA-P:** seed 42 `0.1575 / 0.0508`, seed 43 `0.1575 / 0.0515`, seed 44 `0.1575 / 0.0515` → mean ± SD **`0.158 ± 0.000` / `0.051 ± 0.000`**, invalid `0.8050`.
+  - **Paired PerFit − OPPU:** seed 42 Acc `+0.0288 [+0.0060, +0.0553]`, F1 `+0.0389 [+0.0081, +0.0678]`; seed 43 Acc `+0.0039 [-0.0172, +0.0301]`, F1 `-0.0191 [-0.0524, +0.0140]`; seed 44 Acc `+0.0154 [-0.0058, +0.0423]`, F1 `+0.0282 [-0.0016, +0.0587]`.
+- **Single-layer sweep (`Llama-3.2-1B`, seed 42, Modal T4 FP16):**
+  - `layer0`: Acc `0.5460` (`0.4674–0.6184`), F1 `0.4021` (`0.3656–0.4254`), invalid `0.0051`
+  - `layer3`: Acc `0.5899` (`0.5145–0.6555`), F1 `0.4726` (`0.4333–0.4974`), invalid `0.0024` (`layer3 − main`: Acc `+0.0115 [-0.0041, +0.0295]`, F1 `+0.0034 [-0.0186, +0.0252]`)
+  - `layer6`: Acc `0.5896` (`0.5110–0.6613`), F1 `0.4757` (`0.4353–0.5007`), invalid `0.0024` (`layer6 − main`: Acc `+0.0112 [-0.0019, +0.0264]`, F1 `+0.0065 [-0.0144, +0.0274]`)
+  - `layer9`: Acc `0.5581` (`0.4747–0.6317`), F1 `0.4164` (`0.3759–0.4410`), invalid `0.0030`
+  - `layer12`: Acc `0.4830` (`0.3892–0.5679`), F1 `0.3240` (`0.2875–0.3469`), invalid `0.0045`
+  - `layer15`: Acc `0.0000` (`0.0000–0.0000`), F1 `0.0000` (`0.0000–0.0000`), invalid `1.0000` (`layer15 − main`: Acc `-0.5784 [-0.6540, -0.4955]`, F1 `-0.4692 [-0.4945, -0.4288]`; echoed candidate tag list like `zero_shot_seed42`)
+- **Cold-start & 6-epoch Stage-2-only (`Llama-3.2-1B`, seed 42, Modal T4 FP16):**
+  - `cold10` (10 S1 users / 44 rows): Acc `0.4718` (`0.3658–0.5698`), F1 `0.3264` (`0.2810–0.3517`), invalid `0.0424`
+  - `cold100` (100 S1 users / 336 rows): Acc `0.5194` (`0.4278–0.6029`), F1 `0.4071` (`0.3621–0.4332`), invalid `0.0112` (`main − cold100`: Acc `+0.0591 [+0.0423, +0.0793]`, F1 `+0.0622 [+0.0426, +0.0850]`)
+  - `s2only_cp_e6` (rank 64, 6 epochs, 0 S1 users): Acc `0.4794` (`0.3718–0.5804`), F1 `0.3436` (`0.2978–0.3668`), invalid `0.0182` (`main − s2only_cp_e6`: Acc `+0.0990 [+0.0661, +0.1404]`, F1 `+0.1256 [+0.0964, +0.1602]`)
+- **3B scaling check (`main_3b`, `meta-llama/Llama-3.2-3B`, seed 42, LaMP-2M, `--bs 4 --ga 4`):**
+  - Acc `0.6405` (`0.5754–0.6987`), F1 `0.5370` (`0.5021–0.5602`), invalid `0.0030` (`main_3b − 1B main_seed42`: Acc `+0.0621 [+0.0417, +0.0860]`, F1 `+0.0677 [+0.0515, +0.0874]`).
+- **Pre-result prediction review:**
+  - `layer15` collapse: confirmed (`0.0000`, `100%` invalid), with an unexpected early-mid single-layer peak (`layer3`/`layer6` statistically match 3-layer `7;9;11` at 1/3 params).
+  - `s2only_cp_e6`: format-collapse hypothesis confirmed (`25.2% -> 1.82%` invalid, `+10.1` pts Acc), yet full PerFit still leads by `+9.9` pts Acc / `+12.6` pts F1.
+  - `cold100`: lower than predicted (`0.54–0.57` predicted vs. `0.5194` actual). Combined with `s2only_cp_e6`, shows Stage 1 provides both format warmup (solved by 10–100 S1 users or 6 S2 epochs) and ~6–10 pts Acc of collective generalization that per-user training cannot recover alone.

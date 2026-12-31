@@ -8,37 +8,50 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 ## Status
 | Claim | Planned check | Status |
 |---|---|---|
-| PerFit beats LoRA-C / LoRA-P, close to OPPU (LaMP-2M, 1B) | C1, C2 | **C2 passed** (within ±5 pts of Table 13); **C1: reproduced at 1B, single baseline seed** (seed 42 beats OPPU, LoRA-C, and LoRA-P; seeds 43–44 running to settle the OPPU gap) |
+| PerFit beats LoRA-C / LoRA-P, close to OPPU (LaMP-2M, 1B) | C1, C2 | **C2 passed** (within ±5 pts of Table 13); **C1 reproduced on 3-seed ordering** (decisively beats LoRA-C/LoRA-P on every seed; leads OPPU on 3-seed means `+1.7` Acc / `+1.6` F1, though 2/3 paired PerFit − OPPU CIs include 0 and OPPU has 3–7× tighter seed SD) |
 | Stage 1 only is clearly worse than full | C3 | **C3 passed** (all 3 seeds; paired 95% CIs exclude 0) |
-| Stage-2-only (rank C+P / rank P, Table 4) | stage-2-only ablation | **not reproduced at 1B, diagnosis in progress** (seed 42: rank 64 `0.379 / 0.244`, `25.2%` invalid; rank 32 `0.313 / 0.200`, `46.9%` invalid; 6-epoch test `s2only_cp_e6` running) |
-| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | **done on 1B**: uncentered ranks `1/1/4/16` at `k=1` and `1/1/3/14` at `k=4` (paper, 7B: `1/1/3/12`); mean shift carries `85.5%` of energy; centered ranks `36/53/83/149` vs. `63/89/131/219` random-prefix control; random-prefix control `23.6×` smaller on PC1 (`results/delta/`) |
+| Stage-2-only (rank C+P / rank P, Table 4) | stage-2-only + 6-epoch + cold-start | **Not reproduced at 1B (diagnosed):** 6 epochs cuts invalid outputs `25.2% → 1.82%` (`0.479 / 0.344`), yet full PerFit still leads by `+9.9` Acc / `+12.6` F1 (and `+5.9` Acc over `cold100`) |
+| Single-layer sensitivity / late-layer collapse (Table 11) | layer sweep `0,3,6,9,12,15` | **Done on 1B:** inverted-U peaking at `L3`/`L6` (`0.590`, matching 3-layer `7;9;11` at 1/3 params) and collapsing completely at `L15` (`0.000`, `100%` invalid) |
+| Personalization shifts are low-rank, split into collective + personal | delta-vector SVD | **Done on 1B**: uncentered ranks `1/1/4/16` (`k=1`) and `1/1/3/14` (`k=4`); mean shift carries `85.5%` of energy; centered ranks `36/53/83/149` vs. `63/89/131/219` random-prefix control; PC1 real/random `23.6×` (`results/delta/`) |
 | Seed variance in the paper's Table 10 | multi-seed rerun | **1B done** (paired seed 42 vs. 43 differs by −2.1 Acc / −5.3 F1; 7B multi-seed needed to settle Table 10) |
-| Table 13: identical PerFit rows for 3B and 8B | measure 1B, 3B | **1B done**; 3B running on Modal (Wave 3) |
+| Table 13: identical PerFit rows for 3B and 8B | measure 1B, 3B | **1B & 3B seed 42 done:** 3B scores `0.6405 / 0.5370` (`+6.2` Acc / `+6.8` F1 over 1B, paired 95% CIs exclude 0) |
 
-## Results (`meta-llama/Llama-3.2-1B`, LaMP-2M)
-95% confidence intervals are computed via user-level bootstrap resampling (`src/eval_harness.py`, `B=2000`) over all 100 test users (3,302 queries).
+## Results (`meta-llama/Llama-3.2-1B` & `3B`, LaMP-2M)
+95% confidence intervals are computed via user-level bootstrap resampling (`src/eval_harness.py`, `B=2000`) over all 100 test users (3,302 queries). All runs use `eff. BS=16` unless noted.
 
-| Run | Eff. BS | Status | Accuracy (95% User-Bootstrap CI) | Macro-F1 (95% User-Bootstrap CI) | Invalid Rate |
+### Headline & 3-Seed C1 Baselines (`Llama-3.2-1B` + `Llama-3.2-3B`)
+| Run | Model | Status | Accuracy (95% CI or SD) | Macro-F1 (95% CI or SD) | Invalid Rate |
 | :--- | :---: | :--- | :--- | :--- | :---: |
-| Paper Table 13 (`LLaMA3-1B`, PerFit) | 16 | Reference | 0.563 | 0.448 | — |
-| Paper Table 13 (`LLaMA3-1B`, OPPU / LoRA-C / LoRA-P) | 16 | Reference | 0.529 / 0.402 / 0.105 | 0.405 / 0.349 / 0.041 | — |
-| Majority class (full test set) | — | Baseline | 0.246 (`based on a book`) | — | 0.000 |
-| `zero_shot_seed42` (base 1B) | — | Done | 0.000 (0.000–0.000) | 0.000 (0.000–0.000) | 1.000 |
-| `lora_p_seed42` (Modal T4) | 16 | Done | 0.158 (0.000–0.325) | 0.051 (0.000–0.062) | 0.8050 |
-| `s2only_p` (rank 32, seed 42, Modal T4) | 16 | Done | 0.313 (0.165–0.450) | 0.200 (0.142–0.229) | 0.4694 |
-| `s2only_cp` (rank 64, seed 42, Modal T4) | 16 | Done | 0.379 (0.248–0.500) | 0.244 (0.196–0.269) | 0.2520 |
-| `lora_c_seed42` (Modal T4) | 16 | Done | 0.397 (0.342–0.460) | 0.350 (0.311–0.389) | 0.0006 |
-| `seed42_stage1only` | 16 | Done | 0.393 (0.346–0.448) | 0.359 (0.319–0.398) | 0.0030 |
-| `seed43_stage1only` | 16 | Done | 0.445 (0.415–0.470) | 0.341 (0.316–0.361) | 0.0027 |
-| `seed44_stage1only` | 16 | Done | 0.437 (0.415–0.460) | 0.376 (0.345–0.404) | 0.0033 |
-| **Stage-1-only 3-seed mean ± SD** | 16 | Done | **0.425 ± 0.028** | **0.359 ± 0.018** | **0.0030** |
-| `oppu_seed42` (Modal T4) | 16 | Done | 0.550 (0.465–0.630) | 0.430 (0.391–0.452) | 0.0006 |
-| `main_seed42` (PerFit Modal T4 regression) | 16 | Done | 0.578 (0.496–0.654) | 0.469 (0.429–0.495) | 0.0030 |
-| `seed42_effbs16` (Colab T4) | 16 | Done | 0.581 (0.499–0.655) | 0.470 (0.428–0.497) | 0.0027 |
-| `seed43_effbs16` (Colab T4) | 16 | Done | 0.560 (0.477–0.634) | 0.417 (0.376–0.444) | 0.0027 |
-| `seed44_effbs16` (Colab T4) | 16 | Done | 0.572 (0.495–0.639) | 0.465 (0.423–0.494) | 0.0024 |
-| **Full PerFit 3-seed mean ± SD (`effbs16`)** | 16 | Done | **0.571 ± 0.011** | **0.451 ± 0.029** | **0.0026** |
-| `seed42_bs8` (sensitivity) | 8 | Done | 0.585 | 0.482 | 0.0027 |
+| Paper Table 13 (PerFit) | 1B | Reference | 0.563 | 0.448 | — |
+| Paper Table 13 (OPPU / LoRA-C / LoRA-P) | 1B | Reference | 0.529 / 0.402 / 0.105 | 0.405 / 0.349 / 0.041 | — |
+| Majority class (`based on a book`) | — | Baseline | 0.246 | — | 0.000 |
+| `zero_shot_seed42` | 1B | Done | 0.000 (0.000–0.000) | 0.000 (0.000–0.000) | 1.0000 |
+| **LoRA-P (3-seed mean ± SD, seeds 42–44)** | 1B | Done | **0.158 ± 0.000** | **0.051 ± 0.000** | **0.8050** |
+| **LoRA-C (3-seed mean ± SD, seeds 42–44)** | 1B | Done | **0.399 ± 0.003** | **0.350 ± 0.003** | **0.0006** |
+| **Stage-1-only (3-seed mean ± SD, seeds 42–44)** | 1B | Done | **0.425 ± 0.028** | **0.359 ± 0.018** | **0.0030** |
+| **OPPU (3-seed mean ± SD, seeds 42–44)** | 1B | Done | **0.554 ± 0.004** | **0.434 ± 0.004** | **0.0006** |
+| `main_seed42` (PerFit Modal T4 regression) | 1B | Done | 0.578 (0.496–0.654) | 0.469 (0.429–0.495) | 0.0030 |
+| **Full PerFit (`effbs16`, 3-seed mean ± SD, Colab T4)** | 1B | Done | **0.571 ± 0.011** | **0.451 ± 0.029** | **0.0026** |
+| `seed42_bs8` (sensitivity, BS=8) | 1B | Done | 0.585 | 0.482 | 0.0027 |
+| **`main_3b` (seed 42, T4 S1 + T4/A100 S2)** | **3B** | **Done** | **0.641 (0.575–0.699)** | **0.537 (0.502–0.560)** | **0.0030** |
+
+*Per-seed Modal baseline scores (Acc / F1): OPPU `0.550/0.430` (42), `0.556/0.436` (43), `0.557/0.437` (44); LoRA-C `0.397/0.350` (42), `0.399/0.348` (43), `0.403/0.353` (44); LoRA-P `0.158/0.051` (42), `0.158/0.052` (43), `0.158/0.052` (44).*
+
+### Wave 2 Ablations (`Llama-3.2-1B`, seed 42, Modal T4)
+| Group | Run | Setting | Accuracy (95% CI) | Macro-F1 (95% CI) | Invalid Rate |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| Layer sweep | `layer0` | Layer `0` | 0.546 (0.467–0.618) | 0.402 (0.366–0.425) | 0.0051 |
+| Layer sweep | **`layer3`** | Layer `3` | **0.590 (0.515–0.656)** | **0.473 (0.433–0.497)** | **0.0024** |
+| Layer sweep | **`layer6`** | Layer `6` | **0.590 (0.511–0.661)** | **0.476 (0.435–0.501)** | **0.0024** |
+| Layer sweep | `layer9` | Layer `9` | 0.558 (0.475–0.632) | 0.416 (0.376–0.441) | 0.0030 |
+| Layer sweep | `layer12` | Layer `12` | 0.483 (0.389–0.568) | 0.324 (0.288–0.347) | 0.0045 |
+| Layer sweep | `layer15` | Layer `15` | 0.000 (0.000–0.000) | 0.000 (0.000–0.000) | 1.0000 |
+| Stage-2-only | `s2only_p` | r32, 2 ep, 0 S1 users | 0.313 (0.165–0.450) | 0.200 (0.142–0.229) | 0.4694 |
+| Stage-2-only | `s2only_cp` | r64, 2 ep, 0 S1 users | 0.379 (0.248–0.500) | 0.244 (0.196–0.269) | 0.2520 |
+| Stage-2-only | `s2only_cp_e6` | r64, 6 ep, 0 S1 users | 0.479 (0.372–0.580) | 0.344 (0.298–0.367) | 0.0182 |
+| Cold-start | `cold10` | 10 S1 users (44 rows) | 0.472 (0.366–0.570) | 0.326 (0.281–0.352) | 0.0424 |
+| Cold-start | `cold100` | 100 S1 users (336 rows) | 0.519 (0.428–0.603) | 0.407 (0.362–0.433) | 0.0112 |
+| Reference | `main_seed42` | `7;9;11`, 829 S1 users | 0.578 (0.496–0.654) | 0.469 (0.429–0.495) | 0.0030 |
 
 ### δ-vector SVD summary (`meta-llama/Llama-3.2-1B`, LaMP-2M, 829 stage-1 users, layer 8)
 | Run | Mean-Energy Share | Uncentered Ranks (80/85/90/95%) | Centered Ranks (80/85/90/95%) | PC1 Real / Random | Artifacts |
@@ -48,15 +61,14 @@ Reproducing and stress-testing **PerFit: Exploring Personalization Shifts in Rep
 | `movie_llama32_1b_k4` | `0.875` | `1 / 1 / 3 / 14` | `40 / 59 / 92 / 164` | `35.4×` | [`results/delta/movie_llama32_1b_k4/`](results/delta/movie_llama32_1b_k4/) |
 | Random-prefix control (`k=1`) | `0.833` | `1 / 2 / 7 / 35` | `63 / 89 / 131 / 219` | — | in `k1/summary.json` |
 
-**Key findings so far:**
-- **C1 (reproduced at 1B, single baseline seed):** On seed 42 (Modal T4 FP16), all methods land within ~5 pts of Paper Table 13 and PerFit (`0.578 / 0.469`) beats OPPU (`0.550 / 0.430`; paired `+2.9` pts Acc `[+0.6, +5.5]`, `+3.9` pts F1 `[+0.8, +6.8]`), LoRA-C (`0.397 / 0.350`; `+18.2` pts Acc, `+11.9` pts F1), and LoRA-P (`0.158 / 0.051`; `+42.1` pts Acc, `+41.8` pts F1; `80.5%` invalid outputs). The OPPU gap is treated as suggestive pending baseline seeds 43–44 because PerFit's own seed spread is ~2 pts. The Modal regression run (`main_seed42`) matches Colab `seed42_effbs16` within `−0.2` pts Acc / `−0.1` pts F1 (paired CIs include zero).
-- **C2 passes:** Every individual seed and the 3-seed mean (`0.571` Acc, `0.451` Macro-F1) fall within the ±5-point band of Paper Table 13 (`0.563` Acc, `0.448` Macro-F1).
-- **C3 passes:** Paired user-level bootstrap comparisons (Full minus Stage-1-only, computed from unrounded values) exclude zero on all three seeds — observed gains of `+18.7 / +11.5 / +13.5` pts Acc (3-seed mean `+14.6` pts; 95% CIs: `[+6.4, +30.4]`, `[+4.4, +17.8]`, `[+5.3, +20.7]`) and `+11.0 / +7.6 / +8.9` pts Macro-F1 (mean `+9.2` pts; 95% CIs: `[+5.4, +14.7]`, `[+3.5, +10.3]`, `[+4.5, +12.1]`), consistent in direction and scale with the paper's 7B gap (`+16.4` pts Acc).
-- **Stage-2-only (not reproduced at 1B, diagnosis in progress):** Without Stage 1, rank-64 (`s2only_cp`) drops to `0.379 / 0.244` (`25.2%` invalid) and rank-32 (`s2only_p`) to `0.313 / 0.200` (`46.9%` invalid)—preserving the `64 > 32` ordering from Paper Table 4 (`0.620 / 0.599` at 7B) but failing largely on output formatting. Invalid-output rate drops sharply with user profile size (Spearman `−0.82` for rank 64, `−0.79` for rank 32; `73%` invalid in the smallest third vs. `10%` in the largest third for rank 64), motivating the 6-epoch test (`s2only_cp_e6`).
-- **Stage 1 vs. Stage 2 decomposition:** Plain base `Llama-3.2-1B` produces `1.000` invalid outputs (`0.000` Acc/F1) because it echoes the prompt tag list instead of following the output format. Stage 1 alone restores format adherence (`0.0030` invalid rate) and sits `+17.9` pts above the full-test majority baseline (`0.246`) on 3-seed mean accuracy (`0.425`), while Stage 2 personalization adds the remaining `+14.6` pts Acc / `+9.2` pts Macro-F1.
-- **δ-vector structure:** Uncentered ranks on 1B closely match Paper Table 5 (`1/1/4/16` at `k=1`, `1/1/3/14` at `k=4`), driven by the shared mean shift carrying `85.5–87.5%` of total energy. Removing the mean shows user-specific variation spreads across tens of dimensions (`36/53/83/149` at `k=1`) rather than 1–4. Compared to equal-length random prefixes (`63/89/131/219` centered), real history yields 32–43% lower centered ranks and projects `23.6×` (`k=1`) to `35.4×` (`k=4`) stronger along PC1—though random prefixes also put `83.3%` of their energy into their mean (`1/2/7/35` uncentered) and are not a pure sampling-noise baseline, so split-half and wrong-user controls are planned next.
-- **User-sampling uncertainty vs. seed spread:** A single full PerFit run carries roughly ±7–8 points of user-sampling uncertainty on accuracy (95% CI width ~0.14–0.16), much wider than the cross-seed SD (`±0.011`). On a paired bootstrap test, seed 43 trails seed 42 by `−2.1` pts Acc (`[−3.8, −0.5]`) and `−5.3` pts Macro-F1 (`[−7.3, −3.4]`), with 73–83% exact output agreement across seeds.
-- **Batch-size sensitivity (`effbs16` vs. `bs8`, seed 42):** Moving from `BS=8` to effective `BS=16` (`BS=8 × grad_accum=2`) changed accuracy by `−0.4` pts (`[−1.4, +0.6]`) and Macro-F1 by `−1.2` pts (`[−2.6, +0.3]`), with paired 95% CIs including zero (logged in `docs/decisions.md` #5).
+**Key findings:**
+- **C1 (3-seed verdict at 1B):** PerFit (`0.571 ± 0.011 / 0.451 ± 0.029`) decisively beats LoRA-C (`0.399 ± 0.003 / 0.350 ± 0.003`) and LoRA-P (`0.158 ± 0.000 / 0.051 ± 0.000`, `80.5%` invalid) on every seed, and leads OPPU (`0.554 ± 0.004 / 0.434 ± 0.004`) on 3-seed means (`+1.7` pts Acc / `+1.6` pts F1). However, PerFit does not beat OPPU reliably per seed: paired CIs exclude zero only on seed 42 (`+2.9 [+0.6, +5.5]` Acc, `+3.9 [+0.8, +6.8]` F1) and include zero on seeds 43 (`+0.4 / −1.9`) and 44 (`+1.5 / +2.8`). OPPU also shows 3–7× lower seed SD and 4× fewer invalid outputs (`0.0006` vs. `0.0026`). Exact prediction agreement across `lora_p` seeds is `49.3–50.1%`, confirming seed variation behind the identical aggregate scores.
+- **C2 & C3 pass:** Every PerFit 1B seed and the 3-seed mean fall within ±5 pts of Paper Table 13 (`0.563 / 0.448`), and Full PerFit beats Stage-1-only on all 3 seeds (paired mean `+14.6` pts Acc / `+9.2` pts F1, all 95% CIs excluding 0).
+- **Stage 1 does two distinct jobs (`s2only_cp_e6` + `cold100`):** At 2 epochs without Stage 1, rank-64 (`0.379`, `25.2%` invalid) and rank-32 (`0.313`, `46.9%` invalid) suffer severe profile-size-dependent format collapse (Spearman `−0.82` / `−0.79`). Tripling Stage-2 epochs (`s2only_cp_e6`) cuts invalid outputs `~14×` to `1.82%` and lifts accuracy to `0.479`, yet full PerFit still beats it by `+9.9` pts Acc (`[+6.6, +14.0]`) and `+12.6` pts F1 (`[+9.6, +16.0]`). Similarly, `cold100` cuts invalid outputs to `1.12%` yet still trails full 829-user Stage 1 by `−5.9` pts Acc (`[+4.2, +7.9]`) and `−6.2` pts F1 (`[+4.3, +8.5]`). Stage 1 therefore provides both format warmup and ~6–10 pts of collective task generalization.
+- **Single-layer sweep & final-block collapse:** Single-layer PerFit at `layer3` (`0.590 / 0.473`) or `layer6` (`0.590 / 0.476`) statistically matches 3-layer `7;9;11` (`+1.1` pts Acc, 95% CIs include 0) using 1/3 the trainable parameters. Accuracy falls past mid-layers (`L9`: `0.558`, `L12`: `0.483`) and collapses at the final block (`L15`: `0.000`, `100%` invalid, echoing the tag list like `zero_shot_seed42`), tracking the δ-vector mean-energy curve (`0.95` at L2 → `0.63` at L15).
+- **3B scaling (`main_3b` vs. 1B):** Scaling to `meta-llama/Llama-3.2-3B` (seed 42, `--bs 4 --ga 4`) lifts accuracy to `0.6405` and Macro-F1 to `0.5370` (`+6.2` pts Acc `[+4.2, +8.6]`, `+6.8` pts F1 `[+5.2, +8.7]` over 1B `main_seed42`).
+- **δ-vector structure:** Uncentered ranks on 1B match Paper Table 5 (`1/1/4/16` at `k=1`, `1/1/3/14` at `k=4`), driven by the shared mean shift carrying `85.5–87.5%` of total energy. Removing the mean reveals user-specific variation spanning tens of dimensions (`36/53/83/149` at `k=1`), with 32–43% lower centered ranks and `23.6×–35.4×` stronger PC1 projection than equal-length random prefixes (`63/89/131/219` centered). Split-half and wrong-user-history controls are planned next to isolate sampling noise.
+- **Modal vs. Colab parity & uncertainty:** Modal `main_seed42` matches Colab `seed42_effbs16` (`−0.2` pts Acc / `−0.1` pts F1; CIs include 0). User-sampling 95% CI width (~0.14–0.16 on Acc) dwarfs cross-seed SD (`±0.011`).
 
 ## Quick start
 ```bash
