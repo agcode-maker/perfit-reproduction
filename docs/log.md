@@ -181,4 +181,36 @@
     - `true/wrong`: Expect to drop sharply below `true/true` toward chance if the centered signal is driven by the user's retrieved history; if `true/wrong` stays materially above chance, it would indicate a substantial part of the "user-specific" shift comes from user-correlated query content rather than history.
   - **`delta7b` (`Llama-2-7B`, L16, Paper Table 5 target `1/1/3/12`):** Expect uncentered ranks closely matching Table 5 (`~1/1/3–4/12–16`) with a high mean-energy share (`~0.85+`), and centered ranks in the tens (similar to 1B) with `true/true >> rand/rand`.
   - **`base3b_c_oppu` and `base3b_p` (3B baselines vs. 3B PerFit `0.6405 / 0.5370`):** Expect the same ordering as 1B (`PerFit ≈ OPPU > LoRA-C >> LoRA-P`), with 3B lifting OPPU into the low `0.60s` (likely within ~1–3 pts of 3B PerFit), LoRA-C into the mid-`0.40s`, and LoRA-P still trailing heavily on invalid outputs though higher than 1B's `0.158`.
-  - **`main_3b_s43` / `main_3b_s44`:** Expect both seeds to land within ~±`0.015–0.025` of seed 42 (`0.6405 / 0.5370`), running purely
+  - **`main_3b_s43` / `main_3b_s44`:** Expect both seeds to land within ~±`0.015–0.025` of seed 42 (`0.6405 / 0.5370`), running purely on A100-40GB so we can also check whether seed 42's T4 → A100 split introduced any visible offset.
+  - **`smoke7b` (3 users, A100-40GB, `--bs 2 --ga 8`):** Expect it to fit in 40 GB VRAM under FP16 (`~14 GB` weights + activations) and report per-user Stage-2 timing to plan a 7B run on the Jan 1 credit reset (no full 7B PerFit run tonight).
+
+---
+
+## 2026-12-31 (Wave 4 complete) — δ-vector controls, 7B Table 5 + smoke test, and 3B C1 + 3-seed PerFit (7/7 scored)
+- All 7 Wave 4 jobs completed cleanly on Modal (`exit code 0` each; total Wave 4 spend `$9.35`, `$9.02` December credits left unspent, `0` active containers). Verified `tests/test_delta_controls.py` end-to-end on Modal T4 (`ap-TcnqKBfHFxN1J3NUDiAKpo`, `ALL DELTA CONTROL TESTS PASSED`, exit 0 in `8 s`) before launch.
+- **δ-vector split-half & wrong-user controls (`LaMP-2M`, `k=1`, 829 S1 users, `n=287` split-half users, chance `0.003`):**
+  - **`delta1b_ctrl` (`meta-llama/Llama-3.2-1B`, L8, T4, `355 s`):**
+    - Mean-energy `0.855`; uncentered ranks `1 / 1 / 4 / 16`; centered ranks `36 / 53 / 83 / 149` (matches prior 1B run).
+    - Split-half top-1: `true/true` **`0.167`** (`se 0.022`, `same-cos +0.337`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.027`); `true/wrong` **`0.000`** (`se 0.000`, `-0.004`); `wrong/wrong` **`0.003`** (`se 0.003`, `+0.004`).
+  - **`delta7b` (`meta-llama/Llama-2-7b-hf`, L16, A100-40GB, `527 s`):**
+    - Mean-energy `0.865`; uncentered ranks **`1 / 1 / 3 / 14`** (Paper Table 5: `1 / 1 / 3 / 12`); centered ranks **`41 / 65 / 110 / 209`**.
+    - Split-half top-1: `true/true` **`0.195`** (`se 0.023`, `same-cos +0.375`, `diff-cos -0.001`); `rand/rand` **`0.007`** (`se 0.005`, `+0.039`); `true/wrong` **`0.000`** (`se 0.000`, `+0.020`); `wrong/wrong` **`0.007`** (`se 0.005`, `+0.016`).
+- **3B PerFit 3-seed & seed-42 C1 baselines (`meta-llama/Llama-3.2-3B`, LaMP-2M, A100-40GB, `3,302` queries / `100` users):**
+  - **PerFit (`main_3b`, `--bs 4 --ga 4`):**
+    - Seed 42 *(T4 → A100 deviation)*: Acc `0.6405` (`0.5754–0.6987`), F1 `0.5370` (`0.5021–0.5602`), inv `0.0030`
+    - Seed 43 *(pure A100, `4,623 s`)*: Acc `0.6451` (`0.5779–0.7046`), F1 `0.5312` (`0.4973–0.5531`), inv `0.0027`
+    - Seed 44 *(pure A100, `4,000 s`)*: Acc `0.6457` (`0.5791–0.7054`), F1 `0.5382` (`0.5018–0.5621`), inv `0.0027`
+    - **3-seed mean ± SD:** Acc **`0.6438 ± 0.0028`**, F1 **`0.5355 ± 0.0037`**, inv `0.0028`.
+    - Pairwise seed diffs (no detectable difference across any pair): `s42 − s43` Acc `-0.0045 [-0.0129, +0.0049]`, F1 `+0.0058 [-0.0078, +0.0195]`; `s42 − s44` Acc `-0.0051 [-0.0147, +0.0051]`, F1 `-0.0013 [-0.0162, +0.0137]`; `s43 − s44` Acc `-0.0006 [-0.0106, +0.0092]`, F1 `-0.0070 [-0.0214, +0.0078]`.
+  - **3B baselines (seed 42, A100-40GB):**
+    - `oppu_3b_seed42` (`357 s` S2): Acc `0.5975` (`0.5206–0.6672`), F1 `0.4920` (`0.4545–0.5155`), inv `0.0006` (`3B PerFit − OPPU`: Acc `+0.0430 [+0.0215, +0.0703]`, F1 `+0.0449 [+0.0181, +0.0721]`).
+    - `lora_c_3b_seed42`: Acc `0.4567` (`0.4009–0.5218`), F1 `0.4095` (`0.3610–0.4577`), inv `0.0006` (`3B PerFit − LoRA-C`: Acc `+0.1838 [+0.0716, +0.2926]`, F1 `+0.1274 [+0.0687, +0.1692]`).
+    - `lora_p_3b_seed42` (`3,096 s`): Acc `0.1638` (`0.0000–0.3416`), F1 `0.0624` (`0.0000–0.0853`), inv `0.8047` (`3B PerFit − LoRA-P`: Acc `+0.4767 [+0.3504, +0.6020]`, F1 `+0.4746 [+0.4297, +0.5355]`).
+- **7B smoke test (`smoke7b`, `meta-llama/Llama-2-7b-hf`, `--layers "14;18;22" --bs 2 --ga 8 --max-users 3 --s1-users 10`, A100-40GB):**
+  - Stage 1 (`10` S1 users / `44` rows): `231 s` total (`train_runtime 19.55 s`, `6.75 samples/s`), `peak_vram = 15,589 MiB`.
+  - Stage 2 (`3` test users): `247 s` total (~`82 s/user` end-to-end incl. load; per-user `train_runtime` `15.61 s`, `18.22 s`, `11.03 s`), `peak_vram = 15,469 MiB`.
+  - Total runtime `480 s`; fits comfortably in 40 GB VRAM (~15.2 GiB). Held off launching full 7B PerFit until Jan 1 credit reset per plan.
+- **Pre-result prediction review:**
+  - `delta1b_ctrl` & `delta7b`: All three control predictions confirmed—`true/true` (`0.167` at 1B, `0.195` at 7B) sits ~50–56× above chance (`0.003`), `rand/rand` sits at chance (`0.007`), and `true/wrong` drops to **`0.000`** on both models, showing the centered user-specific signal comes from retrieved history rather than user-correlated query content. 7B uncentered ranks (`1/1/3/14`) closely match Paper Table 5 (`1/1/3/12`).
+  - `base3b_*`: Ordering confirmed (`PerFit > OPPU > LoRA-C >> LoRA-P`); 3B PerFit beats 3B OPPU by `+4.3` Acc / `+4.5` F1 (wider than the predicted `1–3` pts on seed 42), while `lora_p_3b` barely improved over 1B (`0.1638` vs. `0.1575`, `80.47%` invalid).
+  - `main_3b_s43` / `s44`: Landed tighter than predicted (`±0.003` Acc / `±0.004` F1 SD) with no detectable offset from seed 42's T4 → A100 split.
