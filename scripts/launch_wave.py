@@ -44,6 +44,21 @@ WAVES = {
 }
 
 
+B3 = "PYTHONPATH=. python -m src.lora_baselines --model meta-llama/Llama-3.2-3B"
+DX = "python -m src.delta_extract --task movie_tagging --k 1 --random-control --wrong-control"
+WAVES["4"] = {   # priority order: a failure or a full budget should cost you the LAST lines first
+    "delta1b_ctrl": ("t4", 120, f"{DX} --model meta-llama/Llama-3.2-1B --main-layer 8 --out runs/delta/movie_1b_k1_ctrl"),
+    "delta7b": ("a100", 240, f"{DX} --model meta-llama/Llama-2-7b-hf --main-layer 16 --batch-size 4 --out runs/delta/movie_7b_k1_ctrl"),
+    "base3b_c_oppu": ("a100", 240, f"{B3} --mode lora_c --out runs/lora_c_3b_seed42 --stage1-adapter runs/stage1_lora_3b_seed42 --seed 42 && "
+                                   f"{B3} --mode oppu --out runs/oppu_3b_seed42 --stage1-adapter runs/stage1_lora_3b_seed42 --seed 42"),
+    "base3b_p": ("a100", 300, f"{B3} --mode lora_p --out runs/lora_p_3b_seed42 --seed 42"),
+    "smoke7b": ("a100", 60, "python scripts/run_perfit.py --name smoke7b --seed 1 --out runs --model meta-llama/Llama-2-7b-hf "
+                            "--layers \"14;18;22\" --bs 2 --ga 8 --max-users 3 --s1-users 10"),
+    "main_3b_s43": ("a100", 300, f"{PF.replace('--seed 42', '--seed 43')} --name main_3b --model meta-llama/Llama-3.2-3B --bs 4 --ga 4"),
+    "main_3b_s44": ("a100", 300, f"{PF.replace('--seed 42', '--seed 44')} --name main_3b --model meta-llama/Llama-3.2-3B --bs 4 --ga 4"),
+}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("wave", choices=sorted(WAVES)); ap.add_argument("--only", nargs="*"); ap.add_argument("--dry-run", action="store_true")

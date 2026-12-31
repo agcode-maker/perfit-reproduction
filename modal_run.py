@@ -72,7 +72,7 @@ ln -sfn /vol/runs runs        # anything written to runs/ lands on the persisten
 def run_t4(cmd: str, ref: str = "main", minutes: int = 60):
     _run(cmd, ref, minutes)
 
-@app.function(gpu="A100-40GB", **COMMON)
+@app.function(gpu="A100-40GB", memory=32768, **COMMON)   # 32 GB RAM: the 7B delta extraction keeps ~7 GB of hidden states in memory
 def run_a100(cmd: str, ref: str = "main", minutes: int = 60):
     _run(cmd, ref, minutes)
 

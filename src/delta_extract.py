@@ -35,15 +35,19 @@ def load_users(perfit_dir, task, split="user_others"):
 def load_template(perfit_dir, task):
     return json.load(open(Path(perfit_dir) / "configs" / "prompt.json", encoding="utf-8"))[task]["prompt"]   # string with one {}
 
-def build_records(users, task, template, k=1, seed=0, hist_words=120, query_words=400, random_control=False):
+def build_records(users, task, template, k=1, seed=0, hist_words=120, query_words=400, random_control=False, wrong_control=False):
     """One record per query. Returns dict of parallel lists: user_index, qid, orig, pers (and rand if requested).
     Anti-leakage (decision #9): a history item whose text equals the query text is never a retrieval candidate."""
     from rank_bm25 import BM25Okapi
-    cfg = TASKS[task]; rng = random.Random(seed)
+    cfg = TASKS[task]; rng = random.Random(seed); wrng = random.Random(seed + 1)   # separate stream: wrong_control never changes the random control
     vocab = sorted({w for u in users for p in u["profile"] for w in str(p[cfg["text"]]).split()})
     out = dict(user_index=[], qid=[], orig=[], pers=[], hist_ids=[], n_hist_words=[], top_score=[])
     if random_control:
         out["rand"] = []
+    if wrong_control:
+        out["wrong"] = []; out["wrong_user"] = []
+        if len(users) < 2:
+            raise ValueError("wrong_control needs at least 2 users")
     for ui, u in enumerate(users):
         for q in u["query"]:
             m = q["input"].find(cfg["marker"])
@@ -64,6 +68,14 @@ def build_records(users, task, template, k=1, seed=0, hist_words=120, query_word
             out["pers"].append("Personalized Information:\n" + "\n".join(blocks) + "\n\nQuery:\n" + orig)
             out["hist_ids"].append([cands[i].get("id") for i in top]); out["n_hist_words"].append(nw)
             out["top_score"].append(float(scores[top[0]]))   # <= 0 means BM25 had no informative signal (tiny per-user corpus)
+            if wrong_control:    # SAME retrieval recipe (BM25 top-k for this query) but from ANOTHER user's profile
+                wu = wrng.choice([j for j in range(len(users)) if j != ui])
+                wc = list(users[wu]["profile"])
+                wb = BM25Okapi([_words(str(p[cfg["text"]])) or ["_"] for p in wc]); ws = wb.get_scores(_words(qtext) or ["_"])
+                wtop = sorted(range(len(wc)), key=lambda i: (-ws[i], i))[:k]
+                wblocks = [f"{cfg['names'][0]}: {_truncate_words(wc[i][cfg['text']], hist_words)}. "
+                           f"{cfg['names'][1]}: {wc[i][cfg['label']]}" for i in wtop]
+                out["wrong"].append("Personalized Information:\n" + "\n".join(wblocks) + "\n\nQuery:\n" + orig); out["wrong_user"].append(wu)
             if random_control:   # same number of words, random content (App. B.3)
                 rnd = " ".join(rng.choice(vocab) for _ in range(nw))
                 out["rand"].append("Personalized Information:\n" + rnd + "\n\nQuery:\n" + orig)
@@ -111,7 +123,7 @@ def self_test(model, tokenizer, prompts, n=6, rel_tol=2e-2):
     assert rel < rel_tol, "batched and single-prompt states disagree: padding or indexing bug"
 
 # ------------------------------------------------------------------ analysis + plots
-def analyse(orig, pers, user_index, n_users, main_layer, out_dir, rand=None, name=""):
+def analyse(orig, pers, user_index, n_users, main_layer, out_dir, rand=None, name="", wrong=None, seed=0):
     from src.delta_analysis import delta_vectors, summarize, effective_rank, pc_stats, random_control
     out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     L = orig.shape[0] - 1
@@ -127,6 +139,9 @@ def analyse(orig, pers, user_index, n_users, main_layer, out_dir, rand=None, nam
         result["random_control_mean_energy_fraction"] = rs["mean_energy_fraction"]
         result["random_control_summary"] = rs       # compare its CENTERED ranks with result["main"]["centered"]
         result["random_control_layerwise"] = {l: summarize(d_rand[l]) for l in range(1, L + 1)}
+    from src.delta_analysis import reliability_report
+    rel_layers = sorted({main_layer} | {l for l in range(1, L + 1, max(1, L // 8))})
+    result["split_half"] = reliability_report(orig, pers, user_index, n_users, rel_layers, seed=seed, rand=rand, wrong=wrong)
     (out_dir / "summary.json").write_text(json.dumps(result, indent=2))
     np.savez_compressed(out_dir / "deltas.npz", deltas=deltas)          # big: keep on Drive, do NOT commit
     try:
@@ -161,12 +176,13 @@ def main():
     ap.add_argument("--k", type=int, default=1); ap.add_argument("--main-layer", type=int, required=True)
     ap.add_argument("--batch-size", type=int, default=8); ap.add_argument("--max-length", type=int, default=2048)
     ap.add_argument("--limit-users", type=int); ap.add_argument("--random-control", action="store_true")
+    ap.add_argument("--wrong-control", action="store_true", help="extra pass: history taken from another user (see delta_analysis.reliability_report)")
     ap.add_argument("--self-test", action="store_true"); ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     users = load_users(a.perfit_dir, a.task)[: a.limit_users]
-    rec = build_records(users, a.task, load_template(a.perfit_dir, a.task), k=a.k, seed=a.seed, random_control=a.random_control)
+    rec = build_records(users, a.task, load_template(a.perfit_dir, a.task), k=a.k, seed=a.seed, random_control=a.random_control, wrong_control=a.wrong_control)
     print(f"{len(users)} users, {len(rec['orig'])} queries, mean history words {np.mean(rec['n_hist_words']):.1f}, "
           f"queries with no BM25 signal (top score <= 0): {np.mean(np.array(rec['top_score']) <= 0):.1%}", flush=True)
     tok = AutoTokenizer.from_pretrained(a.model)
@@ -177,11 +193,20 @@ def main():
     orig = extract_last_token_states(model, tok, rec["orig"], **kw); print(f"orig done {time.time()-t0:.0f}s", flush=True)
     pers = extract_last_token_states(model, tok, rec["pers"], **kw); print(f"pers done {time.time()-t0:.0f}s", flush=True)
     rand = extract_last_token_states(model, tok, rec["rand"], **kw) if a.random_control else None
-    res = analyse(orig, pers, np.array(rec["user_index"]), len(users), a.main_layer, a.out, rand=rand, name=f"{a.task}|{a.model}|k={a.k}")
+    wrong = extract_last_token_states(model, tok, rec["wrong"], **kw) if a.wrong_control else None
+    if wrong is not None: print(f"wrong done {time.time()-t0:.0f}s", flush=True)
+    res = analyse(orig, pers, np.array(rec["user_index"]), len(users), a.main_layer, a.out, rand=rand, wrong=wrong, seed=a.seed,
+                  name=f"{a.task}|{a.model}|k={a.k}")
     m = res["main"]
     print(f"\nlayer {a.main_layer}: mean-energy fraction {m['mean_energy_fraction']:.3f}")
     for kind in ("uncentered", "centered"):
         print(f"  {kind:10s} ranks {m[kind]['ranks']}  per-mille {{{', '.join(f'{k}: {v:.2f}' for k, v in m[kind]['permille'].items())}}}")
+    sh = res["split_half"][a.main_layer]
+    print(f"\nsplit-half identification at layer {a.main_layer} (top-1 accuracy, chance = 1/n):")
+    for k, v in sh.items():
+        if v["top1"] is None:
+            print(f"  {k:12s} {v['note']}"); continue
+        print(f"  {k:12s} n={v['n_users']}  top1 {v['top1']:.3f} (chance {v['chance']:.3f}, se {v['top1_se']:.3f})  same-cos {v['same_cos']:+.3f}  diff-cos {v['diff_cos']:+.3f}")
     print("saved to", a.out)
 
 if __name__ == "__main__":

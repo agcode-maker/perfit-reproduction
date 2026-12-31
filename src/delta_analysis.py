@@ -62,3 +62,60 @@ def summarize(delta, thresholds=(0.8, 0.85, 0.9, 0.95)):
         r = effective_rank(delta, thresholds, center=c)
         out[name] = {"ranks": r["ranks"], "permille": r["permille"], "top5_cum_energy": r["cum_energy"][:5].tolist()}
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Split-half reliability and "who is this user?" identification (controls for the CENTERED delta structure).
+# Question: is the user-specific part of a delta-vector (what is left after subtracting the mean shift) a stable property of
+# the user's history, or just noise? Split each user's queries into two random halves, build a delta-vector from each half
+# and ask whether half A of user i is closer to half B of user i than to half B of any other user.
+# ---------------------------------------------------------------------------------------------------------------
+def half_means(per_query_delta, user_index, n_users, seed=0, min_queries=4):
+    """Random split of every user's queries into two halves. Returns A, B (U, d) and a boolean mask of users with >= min_queries."""
+    X = np.asarray(per_query_delta, dtype=np.float64); ui = np.asarray(user_index)
+    rng = np.random.RandomState(seed); half = np.zeros(len(ui), dtype=int); mask = np.zeros(n_users, dtype=bool)
+    for u in range(n_users):
+        idx = np.where(ui == u)[0]
+        if len(idx) >= min_queries:
+            idx = rng.permutation(idx); half[idx[len(idx) // 2:]] = 1; mask[u] = True
+    A = np.zeros((n_users, X.shape[1])); B = np.zeros_like(A)
+    for u in np.where(mask)[0]:
+        idx = np.where(ui == u)[0]
+        A[u] = X[idx[half[idx] == 0]].mean(0); B[u] = X[idx[half[idx] == 1]].mean(0)
+    return A, B, mask
+
+def identification(A, B, mask, center=True):
+    """Cosine between every A-row and every B-row of the masked users (each matrix centered by its own mean over users).
+    Reports mean same-user cosine, mean different-user cosine, top-1 identification accuracy (chance = 1/n) and its standard error."""
+    A, B = np.asarray(A)[mask], np.asarray(B)[mask]; n = len(A)
+    if n < 3:
+        return dict(n_users=int(n), same_cos=None, diff_cos=None, top1=None, chance=None, top1_se=None, mrr=None, mrr_chance=None,
+                    note="fewer than 3 users with enough queries; nothing to identify")
+    if center:
+        A = A - A.mean(0); B = B - B.mean(0)
+    nrm = lambda M: M / (np.linalg.norm(M, axis=1, keepdims=True) + 1e-12)
+    S = nrm(A) @ nrm(B).T
+    same = float(np.diag(S).mean()); diff = float((S.sum() - np.trace(S)) / (n * (n - 1)))
+    top1 = float((S.argmax(1) == np.arange(n)).mean())
+    rank_of_own = (S > np.diag(S)[:, None]).sum(1) + 1
+    return dict(n_users=int(n), same_cos=same, diff_cos=diff, top1=top1, chance=1.0 / n, top1_se=float(np.sqrt(top1 * (1 - top1) / n)),
+                mrr=float((1.0 / rank_of_own).mean()), mrr_chance=float(np.mean(1.0 / np.arange(1, n + 1))))
+
+def reliability_report(orig, pers, user_index, n_users, layers, seed=0, rand=None, wrong=None, min_queries=4):
+    """orig/pers/rand/wrong: (n_layers_total, N, d) per-query states. For each layer in `layers` returns identification stats for
+       true/true      : A and B halves both built with the user's own history   -> is the centered delta stable per user?
+       rand/rand      : both halves with a random-word prefix                   -> floor: no user information in the prefix
+       true/wrong     : A with own history, B with ANOTHER user's history       -> does the owner stay identifiable without his history?
+       wrong/wrong    : both halves with other users' histories"""
+    out = {}
+    for l in layers:
+        dq = lambda P: np.asarray(P[l], dtype=np.float64) - np.asarray(orig[l], dtype=np.float64)
+        At, Bt, mask = half_means(dq(pers), user_index, n_users, seed, min_queries)
+        r = {"true/true": identification(At, Bt, mask)}
+        if rand is not None:
+            Ar, Br, _ = half_means(dq(rand), user_index, n_users, seed, min_queries); r["rand/rand"] = identification(Ar, Br, mask)
+        if wrong is not None:
+            Aw, Bw, _ = half_means(dq(wrong), user_index, n_users, seed, min_queries)
+            r["true/wrong"] = identification(At, Bw, mask); r["wrong/wrong"] = identification(Aw, Bw, mask)
+        out[int(l)] = r
+    return out
