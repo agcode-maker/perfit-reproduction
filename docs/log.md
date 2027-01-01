@@ -279,5 +279,18 @@
   - Seed 42: Acc `+0.1587 [+0.0405, +0.2684]`, F1 `+0.1063 [+0.0477, +0.1472]`
   - Seed 43: Acc `+0.1796 [+0.0548, +0.2974]`, F1 `+0.1194 [+0.0591, +0.1620]`
   - Seed 44: Acc `+0.1717 [+0.0441, +0.2909]`, F1 `+0.1151 [+0.0515, +0.1570]`
-- **Verdict:** Both C1 and C2 are settled on the paper's own 7B backbone across 3 seeds (LoRA-P skipped on purpose).
-- **Next:** Run the Colab `bf16` check, fill in the final claim table (Jan 2–3), freeze experiments by Jan 4, and begin drafting the final report on Jan 5.
+- **Verdict:** C1 and C2 are supported across 3 seeds on the paper's own 7B backbone (paired CIs cover test-user sampling per seed; 7B LoRA-P queued in Wave 9) (LoRA-P skipped on purpose).
+
+
+---
+
+## 2027-01-01 (Wave 9 prep) — Pre-result predictions (`s2only7b`, `base7b_p`, `base3b_43/44`)
+- **Wave 9 scope (`$22.44` January credit remaining; estimated `~$13–14` total, leaving `~$9` cushion):**
+  - `s2only7b_cp` (`Llama-2-7b-hf`, seed 42, `14;15`, `--fresh-rank 36`, 4 S2 ep, A100, 150-min cap): Paper Table 4 "Stage-2 (C+P)" (`LRank 32 + ULRank 4`).
+  - `s2only7b_p` (`Llama-2-7b-hf`, seed 42, `14;15`, `--fresh-rank 4`, 4 S2 ep, A100, 150-min cap): Paper Table 4 "Stage-2 (P)".
+  - `base7b_p` (`Llama-2-7b-hf`, seed 42, LoRA-P, A100, 200-min cap): Completes the C1 baseline table at 7B.
+  - `base3b_43`, `base3b_44` (`Llama-3.2-3B`, seeds 43 & 44, LoRA-C + OPPU, A100, 100-min cap each): Completes 3-seed C1 baselines at 3B.
+- **Predictions before Wave 9 results:**
+  - **`s2only7b_cp` & `s2only7b_p` (Paper Table 4 targets: `0.62` and `0.60` at 7B):** Expect both to land much closer to the paper's `0.60–0.62` range than 1B (`0.38` / `0.31`), with low invalid-output rates, because `Llama-2-7b-hf` with 4 Stage-2 epochs should lock onto the 15-tag format from a small user history far more easily than 1B with 2 epochs. If they still collapse far below `0.60` with high invalid rates, that would point to a bug in the `--fresh-rank` Stage-2-only patch rather than 1B capacity.
+  - **`base7b_p` (7B LoRA-P, seed 42):** Expect it to either remain weak with a high invalid-output rate (like 1B `0.158` and 3B `0.164`, both `80.5%` invalid) if per-user LoRA without Stage-1 warmup fails on tiny histories regardless of scale, or jump modestly if 7B's stronger base formatting rescues more small-profile users—still well below 7B PerFit (`0.632`) and OPPU (`0.612`).
+  - **`base3b_43` & `base3b_44` (3B LoRA-C & OPPU):** Expect tight cross-seed consistency similar to 1B and 7B—3B OPPU around `0.595–0.605` Acc (keeping the ~`+4` pt gap below 3B PerFit's `0.644 ± 0.003`) and 3B LoRA-C around `0.45–0.46` Acc.

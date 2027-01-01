@@ -87,6 +87,23 @@ WAVES["8"] = {   # about $3.9 each (wave 5 took 93 min). Run after the January c
 }
 
 
+def c3(seed):
+    return (f"{B3} --mode lora_c --out runs/lora_c_3b_seed{seed} --stage1-adapter runs/stage1_lora_3b_seed{seed} --seed {seed} && "
+            f"{B3} --mode oppu --out runs/oppu_3b_seed{seed} --stage1-adapter runs/stage1_lora_3b_seed{seed} --seed {seed}")
+
+
+S7 = ("python scripts/run_perfit.py --seed 42 --out runs --results-dir runs/results_perfit --model meta-llama/Llama-2-7b-hf "
+      "--layers \"14;15\" --s2-epochs 4 --bs 4 --ga 4")
+WAVES["9"] = {   # priority order; estimates from the runs so far: about $3 + $3 + $4.4 + $1.5 + $1.5, total about $13-14
+    # Paper Table 4 at 7B: ranks come from Table 9 (LRank 32 + ULRank 4), so 'C+P' = 36 and 'P' = 4
+    "s2only7b_cp": ("a100", 150, f"{S7} --name s2only7b_cp --fresh-rank 36"),
+    "s2only7b_p": ("a100", 150, f"{S7} --name s2only7b_p --fresh-rank 4"),
+    "base7b_p": ("a100", 200, f"{B7} --mode lora_p --out runs/lora_p_7b_seed42 --seed 42"),
+    "base3b_43": ("a100", 100, c3(43)),
+    "base3b_44": ("a100", 100, c3(44)),
+}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("wave", choices=sorted(WAVES)); ap.add_argument("--only", nargs="*"); ap.add_argument("--dry-run", action="store_true")
