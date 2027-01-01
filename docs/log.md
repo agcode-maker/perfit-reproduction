@@ -260,3 +260,24 @@
   - `main_7b − lora_c_7b_seed42`: Acc **`+0.1587`** `[+0.0405, +0.2684]`, F1 **`+0.1063`** `[+0.0477, +0.1472]` (both 95% CIs exclude 0).
 - **Verdict:** C1 holds at 7B on seed 42 (single-seed comparison).
 - **Next:** Run the Colab `bf16` check, then freeze experiments by Jan 4 and begin writing the final report.
+
+---
+
+## 2027-01-01 (Waves 7 & 8 complete) — 3-seed 7B C1 & Table 2 reproduction settled
+- **Wave 7 (`base7b_43` & `base7b_44`, `meta-llama/Llama-2-7b-hf`, Modal A100-40GB, remaining December credit):**
+  - Completed cleanly in `1,630 s` (`base7b_43`) and `1,653 s` (`base7b_44`, `exit code 0` each) before the Jan 1 UTC credit reset.
+  - **`lora_c_7b` (seeds 42–44):** `0.4715 / 0.4214` (42), `0.4549 / 0.4082` (43), `0.4609 / 0.4188` (44) → 3-seed mean ± SD **`0.4624 ± 0.0084` / `0.4161 ± 0.0070`**, invalid `0.0011`.
+  - **`oppu_7b` (seeds 42–44):** `0.6114 / 0.5025` (42), `0.6127 / 0.5025` (43), `0.6118 / 0.4986` (44) → 3-seed mean ± SD **`0.6120 ± 0.0007` / `0.5012 ± 0.0023`**, invalid `0.0009`.
+- **Wave 8 (`main_7b_s43` & `main_7b_s44`, upstream preset `14;15`, `32/4`, 4 S2 ep, `--bs 4 --ga 4`, Modal A100-40GB, fresh January credit):**
+  - Completed cleanly in `5,547 s` (`main_7b_s43`) and `3,335 s` (`main_7b_s44`, `exit code 0` each) for `$7.56` total (`$22.44` remaining on January credit; `0` active apps).
+  - **`main_7b` (seeds 42–44):** `0.6302 / 0.5278` (42, inv `0.0018`), `0.6345 / 0.5276` (43, inv `0.0012`), `0.6326 / 0.5339` (44, inv `0.0009`) → 3-seed mean ± SD **`0.6324 ± 0.0022` / `0.5298 ± 0.0036`**, invalid `0.0013` (vs. Paper Table 2 `0.630 / 0.518`).
+- **Paired `main_7b − oppu_7b` (`B=2000` user-level bootstrap, 3/3 seeds exclude 0):**
+  - Seed 42: Acc `+0.0188 [+0.0025, +0.0376]`, F1 `+0.0253 [+0.0043, +0.0453]`
+  - Seed 43: Acc `+0.0218 [+0.0045, +0.0439]`, F1 `+0.0250 [+0.0007, +0.0496]`
+  - Seed 44: Acc `+0.0209 [+0.0037, +0.0430]`, F1 `+0.0352 [+0.0136, +0.0563]`
+- **Paired `main_7b − lora_c_7b` (3/3 seeds exclude 0):**
+  - Seed 42: Acc `+0.1587 [+0.0405, +0.2684]`, F1 `+0.1063 [+0.0477, +0.1472]`
+  - Seed 43: Acc `+0.1796 [+0.0548, +0.2974]`, F1 `+0.1194 [+0.0591, +0.1620]`
+  - Seed 44: Acc `+0.1717 [+0.0441, +0.2909]`, F1 `+0.1151 [+0.0515, +0.1570]`
+- **Verdict:** Both C1 and C2 are settled on the paper's own 7B backbone across 3 seeds (LoRA-P skipped on purpose).
+- **Next:** Run the Colab `bf16` check, fill in the final claim table (Jan 2–3), freeze experiments by Jan 4, and begin drafting the final report on Jan 5.
