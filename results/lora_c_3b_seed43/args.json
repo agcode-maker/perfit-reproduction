@@ -1,0 +1,19 @@
+{
+  "mode": "lora_c",
+  "task": "movie_tagging",
+  "model": "meta-llama/Llama-3.2-3B",
+  "perfit_dir": "third_party/PerFit",
+  "out": "runs/lora_c_3b_seed43",
+  "stage1_adapter": "runs/stage1_lora_3b_seed43",
+  "seed": 43,
+  "micro_batch": 8,
+  "grad_accum": 2,
+  "stage1_epochs": 3,
+  "personal_epochs": 2,
+  "stage1_targets": "q_proj,k_proj,v_proj",
+  "personal_targets": "q_proj,v_proj",
+  "cutoff_len": 2048,
+  "limit_users": null,
+  "gen_batch": 8,
+  "dry_run": false
+}

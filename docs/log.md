@@ -294,3 +294,41 @@
   - **`s2only7b_cp` & `s2only7b_p` (Paper Table 4 targets: `0.62` and `0.60` at 7B):** Expect both to land much closer to the paper's `0.60–0.62` range than 1B (`0.38` / `0.31`), with low invalid-output rates, because `Llama-2-7b-hf` with 4 Stage-2 epochs should lock onto the 15-tag format from a small user history far more easily than 1B with 2 epochs. If they still collapse far below `0.60` with high invalid rates, that would point to a bug in the `--fresh-rank` Stage-2-only patch rather than 1B capacity.
   - **`base7b_p` (7B LoRA-P, seed 42):** Expect it to either remain weak with a high invalid-output rate (like 1B `0.158` and 3B `0.164`, both `80.5%` invalid) if per-user LoRA without Stage-1 warmup fails on tiny histories regardless of scale, or jump modestly if 7B's stronger base formatting rescues more small-profile users—still well below 7B PerFit (`0.632`) and OPPU (`0.612`).
   - **`base3b_43` & `base3b_44` (3B LoRA-C & OPPU):** Expect tight cross-seed consistency similar to 1B and 7B—3B OPPU around `0.595–0.605` Acc (keeping the ~`+4` pt gap below 3B PerFit's `0.644 ± 0.003`) and 3B LoRA-C around `0.45–0.46` Acc.
+
+  ---
+
+## 2027-01-01 (Wave 9 complete) — 3B 3-seed C1, 7B LoRA-P, and 7B Table 4 Stage-2-only (5/5 scored + audit)
+- **Platform, runtime & spend:** All 5 Modal A100 jobs completed (`exit code 0`, `3,302` queries / `100` users, `3,302` unique query IDs verified on every run). Workspace spend reached `$26.30 / $29.00` (`$3.70` credits remaining) at `23:14 IST`, 3 minutes before the last job (`s2only7b_p`) stopped at `23:17 IST` (`0` active apps).
+- **3B C1 baselines completed (`meta-llama/Llama-3.2-3B`, LaMP-2M, seeds 42–44, Modal A100, `B=2000` user bootstrap):**
+  - `base3b_43` (`659 s`) & `base3b_44` (`664 s`):
+    - **`lora_c_3b`:** seed 42 `0.4567 / 0.4095`, seed 43 `0.4525` (`0.3936–0.5213`) / `0.4077` (`0.3593–0.4572`), seed 44 `0.4509` (`0.3923–0.5189`) / `0.4075` (`0.3618–0.4548`) → 3-seed mean ± SD **`0.4534 ± 0.0030` / `0.4082 ± 0.0011`**, invalid `0.0006`.
+    - **`oppu_3b`:** seed 42 `0.5975 / 0.4920`, seed 43 `0.5942` (`0.5160–0.6648`) / `0.4882` (`0.4487–0.5145`), seed 44 `0.5978` (`0.5217–0.6660`) / `0.4907` (`0.4518–0.5171`) → 3-seed mean ± SD **`0.5965 ± 0.0020` / `0.4903 ± 0.0019`**, invalid `0.0006`.
+  - **Paired `main_3b − oppu_3b` (3/3 seeds exclude 0):**
+    - Seed 42: Acc `+0.0430 [+0.0215, +0.0703]`, F1 `+0.0449 [+0.0181, +0.0721]`
+    - Seed 43: Acc `+0.0509 [+0.0302, +0.0781]`, F1 `+0.0430 [+0.0176, +0.0701]`
+    - Seed 44: Acc `+0.0478 [+0.0270, +0.0748]`, F1 `+0.0476 [+0.0201, +0.0750]`
+  - **Paired `main_3b − lora_c_3b` (3/3 seeds exclude 0):**
+    - Seed 42: Acc `+0.1838 [+0.0716, +0.2926]`, F1 `+0.1274 [+0.0687, +0.1692]`
+    - Seed 43: Acc `+0.1926 [+0.0743, +0.3063]`, F1 `+0.1236 [+0.0669, +0.1650]`
+    - Seed 44: Acc `+0.1947 [+0.0758, +0.3071]`, F1 `+0.1307 [+0.0705, +0.1729]`
+  - **Verdict:** C1 is supported across 3/3 seeds at 3B (`main_3b` `0.6438 ± 0.0028 / 0.5355 ± 0.0037`), resolving the earlier single-seed OPPU caveat.
+- **7B LoRA-P & 7B Table 4 Stage-2-only (`meta-llama/Llama-2-7b-hf`, seed 42, `14;15`, `f7+l7`, `eff_bs=16`, `lr=1e-4`):**
+  - **`lora_p_7b_seed42`** (`base7b_p`, `6,280 s`, LoRA `r=8`, `q/v`, 2 ep, `--micro-batch 8 --grad-accum 2`): Acc **`0.1660`** (`0.0000–0.3460`), F1 **`0.0667`** (`0.0000–0.0960`), invalid **`0.8047`** (`2,657 / 3,302`). Paired `main_7b − lora_p_7b`: Acc `+0.4643 [+0.3410, +0.5890]`, F1 `+0.4610 [+0.4093, +0.5261]`.
+  - **`s2only7b_cp`** (`--fresh-rank 36`, 4 S2 ep, `--bs 4 --ga 4`, `peak_vram 16,739 MiB`, `A100-SXM4-80GB`): Acc **`0.4437`** (`0.3239–0.5502`), F1 **`0.3236`** (`0.2680–0.3502`), invalid **`0.2305`** (`761 / 3,302`; implied valid-only Acc `~0.577` on `2,541` queries). Paired `main_7b − s2only7b_cp`: Acc `+0.1866 [+0.1364, +0.2494]`, F1 `+0.2041 [+0.1744, +0.2458]`. Paper Table 4 target: `~0.62` (**not reproduced**).
+  - **`s2only7b_p`** (`--fresh-rank 4`, 4 S2 ep, `--bs 4 --ga 4`, `peak_vram 17,046 MiB`, `A100 80GB PCIe`): Acc **`0.2105`** (`0.0330–0.3780`), F1 **`0.1217`** (`0.0437–0.1619`), invalid **`0.7153`** (`2,362 / 3,302`; implied valid-only Acc `~0.739` on `940` queries, selection-biased toward largest-history users). Paired `main_7b − s2only7b_p`: Acc `+0.4197 [+0.3076, +0.5387]`, F1 `+0.4060 [+0.3515, +0.4795]`. Paper Table 4 target: `~0.60` (**not reproduced**).
+- **Code audit, step-cliff diagnosis & documented bugs/quirks:**
+  - **`--fresh-rank` math verified clean:** Audited `scripts/run_perfit.py`, `scripts/apply_patch.py` (`stage2_v4`), `third_party/PerFit/lib/reft_module.py` (`forward()`), and `third_party/PerFit/run.sh`. Hyperparameters match upstream `run.sh` (`eff_bs=16`, `max_epoch=4`, `lr=1e-4`, `wd=1e-2`, `warmup=0.1`, `layers=14;15`, `positions=f7+l7`, `--share_weights`); upstream ships no Stage-2-only script.
+  - **Sharp per-user step-count cliff without Stage-1 warmup:**
+    - `lora_p` (1B, 3B, 7B): `2,657 / 2,657` identical invalid query IDs between 3B and 7B (`2,657 / 2,658` with 1B), while emitting distinct base-model prompt echoes/hallucinations per backbone. Across all three scales, **98 / 100 users are 0% valid**; only Users 23 (`hist=774`, `451/452` valid) and 35 (`hist=333`, `194/195` valid) emit valid tags, while user #3 (`hist=150`) is `0/88`.
+    - `s2only7b_p` (`r=4`, 4 ep): **91 / 100 users are 0% valid** (`8` mixed, `1` all-valid); cutoff at `hist >= 96` (user #10 with `hist=90` is `0/53`). Across all 100 users, optimizer steps are `min=4, median=8, max=192` with mean `train_loss` `2.546 / 2.437 / 2.205` across small/mid/large thirds.
+    - `s2only7b_cp` (`r=36`, 4 ep): **31 / 100 users are 0% valid** (`56` mixed, `13` all-valid); all top 12 users (`hist >= 84`) valid.
+  - **Implementation bugs & logging quirks found:**
+    1. **`src/lora_baselines.py` `grad_accum` epoch truncation (real confounder):** With `micro_batch=8, grad_accum=2` and `personal_epochs=2`, HF `Trainer` drops trailing incomplete accumulation cycles on small users (`logs/base7b_p.log` shows users 94–99 stopping at `epoch=1.45–1.78`, `~2–4` optimizer steps). Frame `lora_p`'s `80.5%` invalid rate as step starvation + `grad_accum` truncation under Appendix D.4/D.5 defaults, and note the same Stage-2 loop applies to `oppu` on small users (though merged LoRA-C Stage 1 prevents format collapse).
+    2. **Stale rank metadata (`run_perfit.py`):** `config.json` / `run_metrics.json` still record default `collective_rank: 32, personal_rank: 32` alongside `fresh_rank: 36` or `4` (cosmetic; runtime uses `PERFIT_FRESH_RANK`).
+    3. **Understated `stage2_seconds` on resumed runs:** Modal preempted `s2only7b_cp` (resumed at 95 and 98 users) and `s2only7b_p` (resumed at 37 and 40 users); `run_metrics.json` logged only the final resumed segment (`65.2 s` vs. `~102 min` app lifetime; `7,405 s` vs. `~226 min` app lifetime). All `3,302` unique query IDs verified intact.
+    4. **Stage-2 checkpoint directory collisions:** Shared `stage2/outputs/` causes `intervenable_model already exists ... Skipping save` whenever two users share a step count (`checkpoint-8/12/20`); save-only quirk since generation uses the in-memory model.
+    5. **Hardware & untested minor confounders:** Modal provisioned `A100-SXM4-80GB` (`s2only7b_cp`) and `A100 80GB PCIe` (`s2only7b_p`) vs. `A100-SXM4-40GB` (`main_7b` seed 42); both `s2only7b_*` runs are single-seed (`42`), used `bs=4, ga=4` rather than native `bs=16, ga=1`, and did not log live `trainable_parameters` counts.
+- **Pre-result prediction review:**
+  - `base3b_43` & `base3b_44`: Confirmed tightly — 3B OPPU landed at `0.5965 ± 0.0020` (predicted `0.595–0.605`), 3B LoRA-C at `0.4534 ± 0.0030` (predicted `0.45–0.46`).
+  - `base7b_p`: Remained weak (`0.1660 / 0.0667`, `80.47%` invalid), revealing the exact `98/100`-user cutoff and `grad_accum` epoch-truncation confounder.
+  - `s2only7b_cp` & `s2only7b_p`: **Disconfirmed** — instead of approaching Paper Table 4 (`0.62 / 0.60`), both collapsed (`0.4437` / `0.2105`) with high invalid rates (`23.1%` / `71.5%`). Auditing ruled out a LoReFT math bug and pointed to step starvation under `run.sh`'s Stage-2 budget (median `8` steps); why Paper Table 4 reached `0.62 / 0.60` remains open.
