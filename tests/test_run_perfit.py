@@ -69,6 +69,9 @@ assert json.load(open(tmp / "runs/s1only/seed42/stage2/argv.json"))["task_reft"]
 run("--name", "s2cp", "--seed", "42", "--fresh-rank", "64")
 assert not (tmp / "runs/s2cp/seed42/stage1/env.json").exists()
 assert json.load(open(tmp / "runs/s2cp/seed42/stage2/env.json"))["PERFIT_FRESH_RANK"] == "64"
+mm = json.load(open(tmp / "runs/s2cp/seed42/run_metrics.json"))
+assert mm["fresh_rank"] == 64 and mm["personal_rank"] == 64 and mm["collective_rank"] is None          # no stale default ranks
+assert mm["stage2_wall_seconds_since_first_start"] is not None and mm["stage2_wall_seconds_since_first_start"] >= mm["stage2_seconds"] - 1
 
 # 7) cold start + layer sweep + bf16 flags reach the scripts
 run("--name", "cold", "--seed", "42", "--s1-users", "10", "--s1-user-seed", "3", "--layers", "4", "--precision", "bf16")

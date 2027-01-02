@@ -188,10 +188,14 @@ def main(argv=None):
         assert ckpt.exists(), f"stage 1 finished but the checkpoint is missing: {ckpt}"
     t2_path = root / "stage2_meta.json"
     pred_path = s2 / "predictions.json"
+    t2_path_existed = t2_path.exists()
     if pred_path.exists() and t2_path.exists():
         print("stage 2 already finished; only re-evaluating")
         m2 = json.load(open(t2_path)); T2, VRAM2 = m2["stage2_seconds"], m2["stage2_peak_vram_mib"]
     else:
+        first_start = root / "stage2_first_start.txt"       # survives preemption, so resumed runs can report total wall-clock
+        if not first_start.exists():
+            first_start.write_text(str(time.time()))
         T2, VRAM2 = run_timed(cmd2, env, a.perfit_dir, f"stage2 {a.name} seed{a.seed}")
         json.dump({"stage2_seconds": round(T2, 2), "stage2_peak_vram_mib": VRAM2}, open(t2_path, "w"), indent=2)
     assert pred_path.exists(), f"stage 2 produced no {pred_path}"
@@ -204,14 +208,18 @@ def main(argv=None):
     preds = json.load(open(pred_path))["golds"]
     gold = {x["id"]: x["output"] for x in json.load(open(gold_path))["golds"]}
     lab, n_maj = Counter(gold.values()).most_common(1)[0]
-    config = dict(name=a.name, seed=a.seed, model=a.model, task=a.task, layers=a.layers, collective_rank=a.rank, personal_rank=a.user_rank,
+    config = dict(name=a.name, seed=a.seed, model=a.model, task=a.task, layers=a.layers,
+                  collective_rank=None if a.fresh_rank else a.rank, personal_rank=a.fresh_rank or a.user_rank,   # fresh-rank runs have ONE rank = fresh_rank
                   positions="f7+l7", stage1_epochs=a.s1_epochs, stage2_epochs=a.s2_epochs, batch_size=a.bs, grad_accum=a.ga,
                   effective_batch_size=a.bs * a.ga, learning_rate=1e-4, weight_decay=1e-2, warmup_ratio=0.1, precision=a.precision,
                   dtype=env_over["PERFIT_DTYPE"], param_dtype=env_over["PERFIT_PARAM_DTYPE"], stage1_users=a.s1_users or "all",
                   stage1_user_seed=a.s1_user_seed if a.s1_users else None, fresh_rank=a.fresh_rank or None, stage1_only=a.stage1_only,
                   stage1_from=a.stage1_from, test_users=a.max_users, upstream_commit=git_rev(a.perfit_dir), repo_commit=git_rev(REPO),
                   versions=versions())
-    metrics = dict(**config, stage1_seconds=T1, stage2_seconds=round(float(T2), 2), stage1_peak_vram_mib=VRAM1,
+    fs = root / "stage2_first_start.txt"
+    wall = round(time.time() - float(fs.read_text()), 1) if fs.exists() and not t2_path_existed else None
+    metrics = dict(**config, stage1_seconds=T1, stage2_seconds=round(float(T2), 2), stage2_seconds_note="last attempt only if the run was resumed",
+                   stage2_wall_seconds_since_first_start=wall, stage1_peak_vram_mib=VRAM1,
                    stage2_peak_vram_mib=VRAM2, n_predictions=len(preds), n_gold=len(gold), accuracy=scores["accuracy"], f1=scores["f1"],
                    majority_label=lab, full_test_majority_accuracy=n_maj / len(gold),
                    invalid_output_rate=sum(str(p["output"]).strip().lower() not in TAGS for p in preds) / len(preds)
